@@ -1,14 +1,23 @@
 import "./globals.css";
 import Link from "next/link";
+import localFont from "next/font/local";
 import Navigation from "./navigation";
 import { CurrentUserProvider } from "./current-user";
+
+const googleSans = localFont({
+  src: "./fonts/google-sans.woff2",
+  weight: "400 700",
+  display: "swap",
+  variable: "--font-google-sans",
+});
+
 export const metadata = {
   title: "Eventee | Your next experience",
   description: "Your event journey starts here",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={googleSans.variable}>
       <body>
         <CurrentUserProvider>
         <header>

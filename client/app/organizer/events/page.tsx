@@ -21,6 +21,8 @@ export default function ManageEvents() {
     const data = new FormData(form);
     setBusy(true);
     try {
+      const eventDate = new Date(String(data.get('date')));
+      if (!Number.isFinite(eventDate.getTime()) || eventDate.getTime() <= Date.now()) throw new Error('Choose a future event date and time.');
       const priceText = String(data.get("price"));
       if (!/^\d+(\.\d{1,2})?$/.test(priceText))
         throw new Error("Price must have at most two decimal places");

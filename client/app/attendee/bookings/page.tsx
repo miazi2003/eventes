@@ -27,7 +27,7 @@ export default function Bookings() {
           <p>
             {booking.quantity} tickets ·{" "}
             {price(booking.quantity * booking.unitPriceCents)} ·{" "}
-            {booking.status}
+            {booking.status} ? Payment: {booking.paymentStatus}
           </p>
         </article>
       ))}

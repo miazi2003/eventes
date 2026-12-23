@@ -2,11 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
-  const trace = process.env.AUTH_ORIGIN_DEBUG === 'true' && process.env.NODE_ENV !== 'production';
-  if (trace && path.startsWith('/api/auth/')) console.info('[auth-origin-proxy]', JSON.stringify({
-    path, method: req.method, origin: req.headers.get('origin'),
-    expectedOrigin: req.nextUrl.origin
-  }));
+  const trace =
+    process.env.AUTH_ORIGIN_DEBUG === "true" &&
+    process.env.NODE_ENV !== "production";
+  if (trace && path.startsWith("/api/auth/"))
+    console.info(
+      "[auth-origin-proxy]",
+      JSON.stringify({
+        path,
+        method: req.method,
+        origin: req.headers.get("origin"),
+        expectedOrigin: req.nextUrl.origin,
+      }),
+    );
   // Tokens stay between the servers, never in a browser response.
   const authPaths = [
     "/api/auth/sign-in/email",
@@ -32,7 +40,10 @@ async function proxy(req: NextRequest) {
   const base = process.env.API_URL!;
   if (!base) {
     return NextResponse.json(
-      { message: 'API_URL is missing. Restart the Next.js server after configuring .env.local.' },
+      {
+        message:
+          "API_URL is missing. Restart the Next.js server after configuring .env.local.",
+      },
       { status: 503 },
     );
   }
@@ -64,9 +75,16 @@ async function proxy(req: NextRequest) {
       redirect: "manual",
       cache: "no-store",
     });
-    if (trace && path.startsWith('/api/auth/')) console.info('[auth-origin-upstream]', JSON.stringify({
-      path, method: req.method, origin: headers.get('origin'), status: upstream.status
-    }));
+    if (trace && path.startsWith("/api/auth/"))
+      console.info(
+        "[auth-origin-upstream]",
+        JSON.stringify({
+          path,
+          method: req.method,
+          origin: headers.get("origin"),
+          status: upstream.status,
+        }),
+      );
     // Email sign-in responses contain a session token. Do not forward that JSON token.
     const isEmail = [
       "/api/auth/sign-in/email",

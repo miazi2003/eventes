@@ -1,5 +1,7 @@
 # Phase 1 verification
 
+For the latest Phase 3 results and remaining Stripe tests, see PHASE3-VERIFICATION.md. Earlier sections describe earlier implementation stages.
+
 Latest database integration evidence is recorded at the top of PHASE2-REVIEW.md. Earlier statements below that no database was available describe previous runs, not the latest run.
 
 ## Phase 2 verification

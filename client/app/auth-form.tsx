@@ -16,11 +16,13 @@ export default function AuthForm({ register = false }: { register?: boolean }) {
     );
   }
   useEffect(() => {
-    const oauthError = new URLSearchParams(location.search).get('error');
+    const oauthError = new URLSearchParams(location.search).get("error");
     if (oauthError) {
-      setError(oauthError === 'account_not_linked'
-        ? 'Google is not linked. Log in with your existing email and password, then choose Link Google in your dashboard.'
-        : 'Google sign-in or linking could not be completed. Log in with your existing method and try again.');
+      setError(
+        oauthError === "account_not_linked"
+          ? "Google is not linked. Log in with your existing email and password, then choose Link Google in your dashboard."
+          : "Google sign-in or linking could not be completed. Log in with your existing method and try again.",
+      );
       return;
     }
     if (new URLSearchParams(location.search).has("complete")) {
@@ -67,7 +69,7 @@ export default function AuthForm({ register = false }: { register?: boolean }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: "google",
-          errorCallbackURL: location.origin + '/login',
+          errorCallbackURL: location.origin + "/login",
           callbackURL:
             location.origin +
             "/login?complete=1" +

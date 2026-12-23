@@ -152,3 +152,25 @@ select {
   min-width: 0;
   width: 100%;
 }
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+}
+.stats strong {
+  font-size: 32px;
+}
+.identifier {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+nav button {
+  padding: 5px 12px;
+}
+input[type="checkbox"] {
+  width: auto;
+}
+h3 {
+  font-weight: 600;
+}

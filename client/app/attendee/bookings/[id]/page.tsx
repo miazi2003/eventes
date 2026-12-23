@@ -16,7 +16,10 @@ export default function BookingDetails({
   }
   useEffect(() => {
     load()
-      .then(() => setMessage(""))
+      .then(() => {
+        const result = new URLSearchParams(location.search).get('checkout');
+        setMessage(result === 'success' ? 'Returned from Checkout. The booking and payment status below come from the server; refresh if verification is still pending.' : result === 'cancelled' ? 'Checkout was cancelled. No confirmation is assumed; your reservation stays held until its deadline.' : '');
+      })
       .catch((error) => setMessage(error.message));
   }, [id]);
   async function change(method: string, quantity?: number) {
@@ -27,12 +30,29 @@ export default function BookingDetails({
         method,
         quantity === undefined ? undefined : { quantity },
       );
-      if (method === "DELETE") { location.assign("/attendee/bookings"); return; }
+      if (method === "DELETE") {
+        location.assign("/attendee/bookings");
+        return;
+      }
       await load();
       setMessage("Booking updated");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Update failed");
     } finally {
+      setBusy(false);
+    }
+  }
+  async function checkout() {
+    setBusy(true);
+    try {
+      const data = await api(
+        "/private/bookings/" + id + "/checkout",
+        "POST",
+        {},
+      );
+      location.assign(data.url);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Checkout failed");
       setBusy(false);
     }
   }
@@ -51,41 +71,72 @@ export default function BookingDetails({
             <br />
             Reservation deadline: {new Date(booking.expiresAt).toLocaleString()}
           </p>
-          {booking.status === "pending" && (
-            <>
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void change(
-                    "PATCH",
-                    Number(new FormData(event.currentTarget).get("quantity")),
-                  );
+          <p>Payment: {booking.paymentStatus}</p>
+          <p>
+            Returning from Stripe does not confirm payment. Refresh to see the
+            verified status. If you cancelled Checkout, your seats remain held
+            until its deadline.
+          </p>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => load().catch((error) => setMessage(error.message))}
+          >
+            Refresh status
+          </button>
+          {booking.status === "pending" &&
+            ["unpaid", "checkout"].includes(booking.paymentStatus) && (
+              <button disabled={busy} onClick={checkout}>
+                {busy ? "Opening Checkout..." : "Pay with Stripe (test mode)"}
+              </button>
+            )}
+          {booking.status === "pending" &&
+            booking.paymentStatus === "unpaid" && (
+              <>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void change(
+                      "PATCH",
+                      Number(new FormData(event.currentTarget).get("quantity")),
+                    );
+                  }}
+                >
+                  <label>
+                    Tickets
+                    <input
+                      key={booking.quantity}
+                      name="quantity"
+                      type="number"
+                      min="1"
+                      max="100"
+                      defaultValue={booking.quantity}
+                      required
+                    />
+                  </label>
+                  <button disabled={busy}>Update quantity</button>
+                </form>
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => change("POST")}
+                >
+                  Cancel booking
+                </button>
+              </>
+            )}
+          {["cancelled", "expired"].includes(booking.status) &&
+            booking.paymentStatus === "unpaid" && (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  if (confirm("Permanently delete this unpaid booking?"))
+                    void change("DELETE");
                 }}
               >
-                <label>
-                  Tickets
-                  <input
-                    key={booking.quantity}
-                    name="quantity"
-                    type="number"
-                    min="1"
-                    max="100"
-                    defaultValue={booking.quantity}
-                    required
-                  />
-                </label>
-                <button disabled={busy}>Update quantity</button>
-              </form>
-              <button
-                className="secondary"
-                disabled={busy}
-                onClick={() => change("POST")}
-              >
-                Cancel booking
+                Permanently delete booking
               </button>
-            </>
-          )}
-          {['cancelled', 'expired'].includes(booking.status) && booking.paymentStatus === 'unpaid' && <button disabled={busy} onClick={() => { if (confirm('Permanently delete this unpaid booking?')) void change('DELETE'); }}>Permanently delete booking</button>}
+            )}
           <p>
             Cancellation preserves history. Confirmed bookings cannot be changed
             here.

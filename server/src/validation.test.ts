@@ -25,3 +25,36 @@ test("event validation requires future dates and integer cent prices", () => {
   assert.throws(() => eventInput({ ...input, date: "invalid" }));
   assert.throws(() => eventInput({ ...input, date: "2000-01-01" }));
 });
+
+test("event image links accept public HTTPS URLs and can be omitted or cleared", () => {
+  const input = {
+    title: "Example",
+    description: "Description",
+    category: "Music",
+    location: "Dhaka",
+    date: new Date(Date.now() + 86400000).toISOString(),
+    priceCents: 1250,
+    capacity: 10,
+  };
+  const original = eventInput(input);
+  assert.equal(Object.hasOwn(original, "imageUrl"), false);
+  assert.deepEqual(eventInput({ ...input, imageUrl: "  https://example.com/photo.jpg  " }), {
+    ...original,
+    imageUrl: "https://example.com/photo.jpg",
+  });
+  assert.deepEqual(eventInput({ ...input, imageUrl: " " }), { ...original, imageUrl: "" });
+  for (const imageUrl of [
+    null,
+    42,
+    {},
+    "/photo.jpg",
+    "not a URL",
+    "http://example.com/photo.jpg",
+    "javascript:alert(1)",
+    "data:image/png;base64,abc",
+    "https://user:password@example.com/photo.jpg",
+    "https://example.com/" + "a".repeat(2048),
+  ]) {
+    assert.throws(() => eventInput({ ...input, imageUrl }));
+  }
+});

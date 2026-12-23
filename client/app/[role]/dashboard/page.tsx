@@ -1,6 +1,9 @@
 "use client";
+import { Button } from "../../../components/ui/button";
 import Link from "next/link";
+import DashboardLayout from "../../dashboard-layout";
 import DashboardData from "../../dashboard-data";
+import LoadingSkeleton from "../../loading-skeleton";
 import { useEffect, useState, use } from "react";
 export default function Dashboard({
   params,
@@ -8,7 +11,8 @@ export default function Dashboard({
   params: Promise<{ role: string }>;
 }) {
   const { role } = use(params);
-  const [message, setMessage] = useState("Loading your dashboard…");
+  const [message, setMessage] = useState("");
+  const [checkingAccess, setCheckingAccess] = useState(true);
   const [allowed, setAllowed] = useState(false);
   const [googleConnected, setGoogleConnected] = useState<boolean | null>(null);
   const [connectionError, setConnectionError] = useState("");
@@ -43,8 +47,10 @@ export default function Dashboard({
   }, [allowed, role]);
   useEffect(() => {
     setAllowed(false);
+    setCheckingAccess(true);
     if (!["attendee", "organizer", "admin"].includes(role)) {
       setMessage("Page not found");
+      setCheckingAccess(false);
       return;
     }
     let cancelled = false;
@@ -64,24 +70,12 @@ export default function Dashboard({
       .catch(() => {
         if (!cancelled)
           setMessage("Unable to load. Please refresh to try again.");
-      });
+      })
+      .finally(() => { if (!cancelled) setCheckingAccess(false); });
     return () => {
       cancelled = true;
     };
   }, [role]);
-  async function logout() {
-    try {
-      const response = await fetch("/api/auth/sign-out", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (response.ok) location.assign("/login");
-      else setMessage("Logout failed. Please try again.");
-    } catch {
-      setMessage("Server unavailable. Please try logging out again.");
-    }
-  }
   async function linkGoogle() {
     setLinking(true);
     try {
@@ -107,15 +101,25 @@ export default function Dashboard({
       setLinking(false);
     }
   }
+  if (checkingAccess) return <LoadingSkeleton variant="dashboard" label="Loading your dashboard" />;
   return (
-    <section>
-      <h1>{allowed ? `${role} dashboard` : "Your workspace"}</h1>
+    <DashboardLayout role={role} title="Overview">
+      <div className="workspace-heading">
+        <div>
+          <h1>{allowed ? (role === "attendee" ? "Welcome to your bookings" : role === "organizer" ? "Your event workspace" : "Eventee overview") : "Your workspace"}</h1>
+          {allowed && <p>{role === "attendee" ? "Keep track of your reservations and confirmed plans." : role === "organizer" ? "See how your events are doing and manage attendee bookings." : "Manage account access and keep an eye on payments."}</p>}
+        </div>
+        {allowed && role === "organizer" && <Button asChild><Link href="/organizer/events">Manage events</Link></Button>}
+        {allowed && role === "attendee" && <Button asChild><Link href="/events">Browse events</Link></Button>}
+      </div>
       <p role="status">{message}</p>
+      {allowed && <DashboardData role={role} />}
       {allowed && (
-        <>
+        <section className="account-connections" aria-labelledby="connections-title">
+          <h2 id="connections-title">Account connections</h2>
           {connectionError && <p role="alert">{connectionError}</p>}
           {googleConnected === null && !connectionError && (
-            <p role="status">Checking Google connection...</p>
+            <LoadingSkeleton variant="account" label="Checking Google connection" />
           )}
           {googleConnected === true && <p>Google connected</p>}
           {googleConnected === false && (
@@ -124,29 +128,18 @@ export default function Dashboard({
                 To use Google with this account, link a verified Google account
                 with the same email.
               </p>
-              <button
+              <Button
                 className="secondary"
                 disabled={linking}
                 onClick={linkGoogle}
               >
                 {linking ? "Opening Google..." : "Link Google"}
-              </button>
+              </Button>
             </>
           )}
-        </>
+        </section>
       )}
-      {allowed && role === "organizer" && (
-        <p>
-          <Link href="/organizer/events">Manage your events</Link>
-        </p>
-      )}
-      {allowed && role === "attendee" && (
-        <p>
-          <Link href="/attendee/bookings">Your bookings</Link>
-        </p>
-      )}
-      {allowed && <DashboardData role={role} />}
-      <button onClick={logout}>Log out</button>
-    </section>
+
+    </DashboardLayout>
   );
 }

@@ -4,6 +4,8 @@ export type EventData = {
   description: string;
   category: string;
   location: string;
+  imageUrl?: string;
+  organizerId?: string;
   date: string;
   priceCents: number;
   capacity: number;

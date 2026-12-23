@@ -1,36 +1,28 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api, BookingData, price } from "../../event-types";
+import BookingTable from "../../booking-table";
+import { api, BookingData } from "../../event-types";
+import LoadingSkeleton from "../../loading-skeleton";
 export default function Bookings() {
   const [bookings, setBookings] = useState<BookingData[]>([]);
   const [message, setMessage] = useState("Loading bookings...");
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     api("/private/bookings")
       .then((data) => {
         setBookings(data);
-        setMessage(data.length ? "" : "No bookings yet.");
+        setMessage("");
       })
-      .catch((error) => setMessage(error.message));
+      .catch((error) => setMessage(error.message))
+      .finally(() => setLoading(false));
   }, []);
   return (
     <section>
       <h1>Your bookings</h1>
-      <p role="status">{message}</p>
-      {bookings.map((booking) => (
-        <article key={booking._id}>
-          <h2>
-            <Link href={"/attendee/bookings/" + booking._id}>
-              {booking.eventId.title}
-            </Link>
-          </h2>
-          <p>
-            {booking.quantity} tickets ·{" "}
-            {price(booking.quantity * booking.unitPriceCents)} ·{" "}
-            {booking.status} ? Payment: {booking.paymentStatus}
-          </p>
-        </article>
-      ))}
+      <p>Your plans, reservations, and payment updates in one place. <Link href="/events">Explore events</Link></p>
+      {loading ? <LoadingSkeleton label="Loading bookings" /> : <p role="status">{message}</p>}
+      {!loading && !message && <BookingTable bookings={bookings} action={(booking) => <Link href={"/attendee/bookings/" + booking._id}>View booking</Link>} />}
     </section>
   );
 }

@@ -8,3 +8,9 @@ test('models reject fractional monetary amounts, seats and quantities without a 
   const booking = new Booking({ attendeeId: 'fixture', quantity: 1.5, unitPriceCents: -1 });
   await assert.rejects(booking.validate(), error => error instanceof mongoose.Error.ValidationError && !!error.errors.quantity && !!error.errors.unitPriceCents);
 });
+
+test('event schema retains an optional image link without a database', () => {
+  const event = new Event({ imageUrl: ' https://example.com/photo.jpg ' });
+  assert.equal(event.toObject().imageUrl, 'https://example.com/photo.jpg');
+  assert.equal(new Event().toObject().imageUrl, '');
+});

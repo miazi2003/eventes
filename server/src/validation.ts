@@ -46,6 +46,23 @@ export function eventInput(body: Record<string, unknown>) {
       );
     result[field] = value.trim();
   }
+  // Omitted URLs leave existing images unchanged; an empty string clears one.
+  if (body.imageUrl !== undefined) {
+    if (typeof body.imageUrl !== "string" || body.imageUrl.trim().length > 2048)
+      throw new HttpError(400, "Image link must be a URL of at most 2048 characters");
+    const imageUrl = body.imageUrl.trim();
+    if (imageUrl) {
+      let url: URL;
+      try {
+        url = new URL(imageUrl);
+      } catch {
+        throw new HttpError(400, "Enter a valid HTTPS image link");
+      }
+      if (url.protocol !== "https:" || url.username || url.password)
+        throw new HttpError(400, "Enter an HTTPS image link without login credentials");
+    }
+    result.imageUrl = imageUrl;
+  }
   const date =
     typeof body.date === "string" ? new Date(body.date) : new Date(NaN);
   if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now())

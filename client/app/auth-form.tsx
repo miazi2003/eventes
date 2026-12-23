@@ -1,9 +1,15 @@
 "use client";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { useEffect, useState } from "react";
 import { getDashboardPath } from "./redirect";
+import LoadingSkeleton from "./loading-skeleton";
 export default function AuthForm({ register = false }: { register?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [next, setNext] = useState("");
+  const [completingLogin, setCompletingLogin] = useState(false);
   async function completeLogin() {
     const response = await fetch("/api/private/me");
     const user = await response.json();
@@ -16,6 +22,7 @@ export default function AuthForm({ register = false }: { register?: boolean }) {
     );
   }
   useEffect(() => {
+    setNext(new URLSearchParams(location.search).get("next") || "");
     const oauthError = new URLSearchParams(location.search).get("error");
     if (oauthError) {
       setError(
@@ -27,9 +34,11 @@ export default function AuthForm({ register = false }: { register?: boolean }) {
     }
     if (new URLSearchParams(location.search).has("complete")) {
       setBusy(true);
+      setCompletingLogin(true);
       completeLogin().catch((e) => {
         setError(e.message);
         setBusy(false);
+        setCompletingLogin(false);
       });
     }
   }, []);
@@ -85,9 +94,11 @@ export default function AuthForm({ register = false }: { register?: boolean }) {
       setBusy(false);
     }
   }
+  if (completingLogin) return <LoadingSkeleton variant="form" label="Completing sign-in" />;
   return (
-    <section>
-      <h1>{register ? "Your next chapter starts here." : "Welcome back."}</h1>
+    <section className="auth-layout">
+    <div className="auth-panel">
+      <h1>{register ? "Create an account" : "Log in to Eventee"}</h1>
       <p>
         {register
           ? "Create your Eventee account."
@@ -97,35 +108,46 @@ export default function AuthForm({ register = false }: { register?: boolean }) {
         {register && (
           <label>
             Name
-            <input name="name" autoComplete="name" required />
+            <Input name="name" autoComplete="name" required />
           </label>
         )}
         <label>
           Email
-          <input name="email" type="email" autoComplete="email" required />
+          <Input name="email" type="email" autoComplete="email" required />
         </label>
         <label>
           Password
-          <input
+          <span className="password-field">
+          <Input
             name="password"
-            type="password"
+            type={showPassword ? "text" : "password"}
             minLength={8}
             autoComplete={register ? "new-password" : "current-password"}
             required
           />
+          <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? "Hide" : "Show"}</button>
+          </span>
         </label>
-        <button disabled={busy}>
+        <Button disabled={busy}>
           {busy ? "Please wait…" : register ? "Create account" : "Log in"}
-        </button>
+        </Button>
       </form>
-      <button className="secondary" disabled={busy} onClick={handleGoogleLogin}>
+      <Button className="secondary" disabled={busy} onClick={handleGoogleLogin}>
         Continue with Google
-      </button>
+      </Button>
+      <p className="auth-switch">
+        {register ? "Already have an account?" : "New to Eventee?"}{" "}
+        <a href={(register ? "/login" : "/register") + (next ? "?next=" + encodeURIComponent(next) : "")}>
+          {register ? "Log in" : "Create an account"}
+        </a>
+      </p>
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
+    </div>
+    <div className="auth-image" aria-hidden="true" />
     </section>
   );
 }

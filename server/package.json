@@ -1,0 +1,26 @@
+{
+  "name": "eventee-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "admin": "tsx src/admin.ts"
+  },
+  "dependencies": {
+    "better-auth": "latest",
+    "cors": "^2",
+    "dotenv": "^17",
+    "express": "^5",
+    "jose": "^6",
+    "mongoose": "^9.13.6"
+  },
+  "devDependencies": {
+    "@types/cors": "^2",
+    "@types/express": "^5",
+    "@types/node": "^24",
+    "tsx": "^4",
+    "typescript": "^5"
+  }
+}

@@ -127,6 +127,29 @@ try {
         { $set: { role: "organizer", blocked: false } },
         { upsert: true },
       );
+  await check('Admin authorization, self-protection and immediate block enforcement', async () => {
+    assert.equal((await request('/api/private/admin/users', a)).status, 403);
+    assert.equal((await request('/api/private/admin/payments', organizer)).status, 403);
+    assert.equal((await request('/api/private/admin/users/' + b.id, a, 'PATCH', {role:'admin',blocked:false})).status, 403);
+    const admin = await register('admin');
+    await db.collection('profiles').updateOne({userId:admin.id},{$set:{role:'admin',blocked:false}},{upsert:true});
+    assert.equal((await request('/api/private/admin/users', admin)).status, 200);
+    assert.equal((await request('/api/private/admin/users/' + admin.id, admin, 'PATCH', {role:'attendee',blocked:false})).status, 409);
+    assert.equal((await request('/api/private/admin/users/' + b.id, admin, 'PATCH', {role:'attendee',blocked:true})).status, 200);
+    assert.equal((await request('/api/private/me', b)).status, 403);
+    assert.equal((await request('/api/private/admin/users/' + b.id, admin, 'PATCH', {role:'attendee',blocked:false})).status, 200);
+  });
+  await check('Combined title search, category, price sort and pagination', async () => {
+    for (let i=0;i<12;i++) {
+      const fixture = await event(organizer, 10);
+      await db.collection('events').updateOne({_id:new mongoose.Types.ObjectId(fixture._id)},{$set:{category:run,priceCents:100+i}});
+    }
+    const query='/api/events?search='+encodeURIComponent(run)+'&category='+encodeURIComponent(run)+'&sort=-priceCents';
+    const first=await request(query+'&page=1');const second=await request(query+'&page=2');
+    assert.equal(first.status,200);assert.equal(first.data.total,12);assert.equal(first.data.events.length,10);assert.equal(second.data.events.length,2);
+    assert.equal(first.data.events[0].priceCents,111);assert.equal(second.data.events[1].priceCents,100);
+    assert.equal((await request(query+'&sort=invalid')).status,400);
+  });
   const one = await event(organizer);
   let winner, booking;
   await check(

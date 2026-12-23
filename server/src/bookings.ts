@@ -76,7 +76,8 @@ export async function changeBooking(
     );
     if (!booking) throw new HttpError(404, "Booking not found");
     if (
-      booking.status !== "pending" || booking.paymentStatus !== "unpaid" ||
+      booking.status !== "pending" ||
+      booking.paymentStatus !== "unpaid" ||
       booking.expiresAt.getTime() <= Date.now()
     )
       throw new HttpError(409, "Only unexpired pending bookings can change");

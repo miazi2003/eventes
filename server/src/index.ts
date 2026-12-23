@@ -6,15 +6,32 @@ import { auth } from "./auth.js";
 import { routes } from "./routes.js";
 import { releaseExpiredBookings } from "./bookings.js";
 import { HttpError } from "./validation.js";
+import { paymentRoutes, webhookRouter } from "./payment-routes.js";
+import { dashboardRoutes } from "./dashboard-routes.js";
+import { recoverPayments } from "./payments.js";
+import { Payment, WebhookReceipt } from "./payment-model.js";
+await Payment.init();
+await WebhookReceipt.init();
 const app = express();
+app.use(webhookRouter);
 // Enable only while diagnosing local requests. Never log bodies or full headers.
-if (process.env.AUTH_ORIGIN_DEBUG === 'true' && process.env.NODE_ENV !== 'production') {
+if (
+  process.env.AUTH_ORIGIN_DEBUG === "true" &&
+  process.env.NODE_ENV !== "production"
+) {
   app.use((req, res, next) => {
-    if (req.path.startsWith('/api/auth/')) {
-      res.on('finish', () => console.info('[auth-origin]', JSON.stringify({
-        path: req.path, method: req.method, origin: req.get('origin') || null,
-        status: res.statusCode
-      })));
+    if (req.path.startsWith("/api/auth/")) {
+      res.on("finish", () =>
+        console.info(
+          "[auth-origin]",
+          JSON.stringify({
+            path: req.path,
+            method: req.method,
+            origin: req.get("origin") || null,
+            status: res.statusCode,
+          }),
+        ),
+      );
     }
     next();
   });
@@ -24,6 +41,8 @@ app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 app.all("/api/auth/*splat", toNodeHandler(auth));
 app.use(express.json());
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
+app.use("/api", paymentRoutes);
+app.use("/api", dashboardRoutes);
 app.use("/api", routes);
 app.use("/api/private", authenticate);
 app.get("/api/private/me", (_req, res) => res.json(res.locals.user));
@@ -42,14 +61,12 @@ app.use(
     res: express.Response,
     _next: express.NextFunction,
   ) =>
-    res
-      .status(error instanceof HttpError ? error.status : 500)
-      .json({
-        message:
-          error instanceof HttpError
-            ? error.message
-            : "An unexpected server error occurred",
-      }),
+    res.status(error instanceof HttpError ? error.status : 500).json({
+      message:
+        error instanceof HttpError
+          ? error.message
+          : "An unexpected server error occurred",
+    }),
 );
 app.listen(Number(process.env.PORT || 4000), () =>
   console.log("API listening on", process.env.PORT || 4000),
@@ -59,8 +76,9 @@ app.listen(Number(process.env.PORT || 4000), () =>
 async function cleanup() {
   try {
     await releaseExpiredBookings();
+    await recoverPayments();
   } catch (error) {
-    console.error("Booking cleanup failed", error);
+    console.error("Booking/payment cleanup failed; retrying on next interval");
   }
 }
 void cleanup();

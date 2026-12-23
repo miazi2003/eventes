@@ -24,7 +24,14 @@ export const auth = betterAuth({
   emailAndPassword: { enabled: true },
   // Linking requires a signed-in session and Google's verified identity.
   // Never merge existing users simply because their email addresses match.
-  account: { accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: false, trustedProviders: [] } },
+  account: {
+    accountLinking: {
+      enabled: true,
+      disableImplicitLinking: true,
+      allowDifferentEmails: false,
+      trustedProviders: [],
+    },
+  },
   onAPIError: { errorURL: `${clientOrigin}/login` },
   socialProviders:
     process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
@@ -61,5 +68,6 @@ export const Profile = mongoose.model(
       default: "attendee",
     },
     blocked: { type: Boolean, default: false },
+    adminRevision: { type: Number, default: 0 },
   }),
 );

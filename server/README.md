@@ -1,109 +1,87 @@
-# Eventee API — Phase 1
+# Eventee server
 
-Requires Node.js 24, npm, and MongoDB (local standalone or Atlas).
+Eventee helps attendees discover events, reserve limited seats and pay through test-mode Checkout. Organizers manage their own events; admins manage users and inspect payments.
 
-```sh
-npm install
-cp .env.example .env
-npm run dev
-```
+Features: email/password and Google authentication, role dashboards, event search/filter/sort/pagination, owned event/booking CRUD, transaction-backed seat holds, verified payments and durable refunds.
 
-On PowerShell use `Copy-Item .env.example .env`. Start a local MongoDB service or create an Atlas database user and allow your development IP. Supply its connection string in `MONGODB_URI`. Never commit `.env`.
+Design decision: reserve seats and write bookings in the same MongoDB transaction so two attendees cannot both obtain the last seat. Money uses integer USD cents to avoid floating-point rounding.
+
+Node.js 24, npm, Express, TypeScript, Better Auth and MongoDB/Mongoose. MongoDB must be a replica set (Atlas works). Local option: mongod --replSet rs0 --dbpath <existing-directory>, then mongosh --eval 'rs.initiate()'. Use a disposable test database for tests.
+
+## Run
+
+Copy .env.example to .env (PowerShell: Copy-Item .env.example .env), fill placeholders, run npm install then npm run dev. npm run build checks TypeScript; npm start runs compiled output.
 
 ## Environment
 
-- `MONGODB_URI`: MongoDB connection string including database name.
-- `BETTER_AUTH_SECRET`: generate a random secret of at least 32 characters; never use the example placeholder.
-- `BETTER_AUTH_URL`: backend origin, locally `http://localhost:4000`.
-- `CLIENT_URL`: trusted frontend origin, locally `http://localhost:3000`.
-- `PORT`: API port (4000).
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`: optional until Google login is tested.
+- MONGODB_URI: replica-set connection string including database name.
+- BETTER_AUTH_SECRET: random secret of at least 32 characters.
+- BETTER_AUTH_URL: http://localhost:4000 locally.
+- CLIENT_URL: http://localhost:3000 locally; also the fixed origin for Stripe return URLs.
+- PORT: 4000.
+- GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET: Google OAuth web credentials, callback http://localhost:4000/api/auth/callback/google. Configure consent test users and localhost:3000 JavaScript origin.
+- STRIPE_SECRET_KEY: sk_test_... from a Stripe test-mode/sandbox account; live and restricted keys are rejected by this assessment integration.
+- STRIPE_WEBHOOK_SECRET: whsec_... from your local Stripe CLI listener or the configured test webhook endpoint.
+- AUTH_ORIGIN_DEBUG: optional true for safe local origin tracing; leave off normally.
 
-Create a Google Cloud OAuth web application, configure its consent screen and test users, and register exactly `http://localhost:4000/api/auth/callback/google` as a redirect URI. Use `http://localhost:3000` as the JavaScript origin. Google login remains unavailable until credentials are supplied.
+You need access to a Stripe account/sandbox that supports test card Checkout. Availability and account eligibility depend on Stripe's supported countries and your circumstances; this project does not assume you can create an account in any particular country. Do not use another person's production credentials. No publishable key is required for hosted Checkout redirects.
 
-## Authentication flow
+Install the official Stripe CLI, authenticate to your test account, and run:
 
-1. The browser posts email credentials or a Google sign-in request to the Next.js proxy.
-2. Better Auth handles password hashing, OAuth and database sessions. Its HttpOnly session cookie reaches the browser through the proxy (Google callbacks use the backend origin; localhost cookies share the hostname across ports).
-3. Immediately after login the client calls `/api/private/me`. Next.js requests a five-minute JWT from Better Auth's supported `/api/auth/token` endpoint using the session cookie.
-4. Next.js keeps that JWT only in server request memory and sends it as a Bearer token to Express. Nothing is stored in localStorage. Email response tokens and JWT response headers are removed by the proxy.
-5. Express verifies the JWT signature through Better Auth's JWKS, expiration, subject, issuer and audience. It also checks the live database session and matches its user to the JWT subject.
-6. A Mongoose profile stores current role and blocked status. New profiles always default to attendee; public request fields cannot set privileges. Every private request rereads this profile. Exact-role middleware protects each dashboard endpoint (admins do not implicitly inherit organizer or attendee access).
-7. Logout deletes the Better Auth session. Even an otherwise unexpired JWT cannot access this API without its matching live session. JWTs expire after five minutes; a valid session can obtain another. Session lifetime uses Better Auth defaults; no cookie session cache is enabled.
+stripe listen --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,payment_intent.payment_failed --forward-to localhost:4000/webhooks/stripe
 
-The JWT is issued during login completion rather than embedded in the credential response. It supplements the Better Auth session; it does not replace it. Keeping a session check makes logout take effect on subsequent requests, at the cost of database lookups. The JWT is bound to a user, not a particular session: another valid session for that same user can still use it until expiry. Logout ends the current session, not all of the user's sessions or requests already in progress.
+Put the listener signing secret into server .env and restart the API. Never paste the secret or CLI authentication output into chat or commit it. Event types and API versions must match your test account/SDK. Stripe SDK 23 uses the current allowed_payment_method_types parameter, rather than removed payment_method_types.
 
-The admin script normalizes the email, closes its database connection on success or failure, and preserves existing blocked status. Promotion and unblocking are separate decisions.
+## Files and authentication
 
-## Files and routes
+src/auth.ts connects MongoDB and configures Better Auth; src/middleware.ts verifies JWT and its exact live session, then reads current role/blocked status. Next.js keeps the JWT only in server request memory; the browser holds Better Auth's HttpOnly session cookie, with no localStorage token. Logout ends that exact session and rejects its token on subsequent requests; other sessions remain independent. Use localhost consistently; production requires HTTPS and a reviewed same-site cookie/domain setup.
 
-- `src/auth.ts`: Mongo connection, Better Auth, JWT plugin, application profile model.
-- `src/index.ts`: Express setup, CORS and private routes.
-- `src/middleware.ts`: JWT verification, live session check, current profile lookup and reusable role middleware.
-- `src/admin.ts`: local admin bootstrap, never an HTTP endpoint.
-- `GET /health`: readiness after database startup.
-- `/api/auth/*`: Better Auth endpoints.
-- `GET /api/private/me`: current authorized user.
-- `GET /api/private/attendee`, `/organizer`, `/admin`: exact-role demonstrations.
+Google account linking is explicit: existing password users sign in with password, use Link Google in the dashboard, and choose the same verified Google email. No implicit merging or trusted-provider verification bypass is enabled. The dashboard checks Better Auth's supported account list and shows Google connected. Errors return to /login. No application data is deleted or merged.
 
-Register your account, then run `npm run admin -- your-email@example.com` from this folder with the same `.env`. Only a trusted operator with database access should run this command. Profiles are created on first private request or by this script. To change a role or block a user, use mongosh/Compass in the same database:
+src/models.ts contains Event/Booking. src/routes.ts implements public search/category/sort/pagination (10 per page), organizer CRUD and attendee booking CRUD. Event mutations filter by organizer ID; booking mutations by attendee ID. Capacity cannot fall below reservedSeats; event soft deletion requires zero active/confirmed seats. History retains event references. Cancellations use POST /api/private/bookings/:id/cancel; permanent DELETE is only for cancelled/expired unpaid records that never started checkout.
 
-```js
-db.profiles.updateOne({userId: 'COPY_USER_ID_FROM_ME'}, {$set: {role: 'organizer'}})
-db.profiles.updateOne({userId: 'COPY_USER_ID_FROM_ME'}, {$set: {blocked: true}})
-```
+src/payments.ts handles checkout/reconciliation/refunds; payment-model.ts stores durable payment attempts and receipts; payment-routes.ts exposes checkout and raw webhooks; dashboard-routes.ts supplies overview/admin/completion actions. Profile role changes use MongoDB until the first admin is bootstrapped, then use the admin page.
 
-Use `role: 'attendee'` or `blocked: false` to reverse these changes. Deleting a profile resets it to attendee on next access; manage access through role and blocked fields instead.
+Official references consulted: [Checkout](https://docs.stripe.com/checkout/fulfillment.md?ui=full-page), [webhooks](https://docs.stripe.com/events/manage-webhook-endpoints), [test mode](https://docs.stripe.com/testing), [idempotency](https://docs.stripe.com/api/idempotent_requests), [refunds](https://docs.stripe.com/api/refunds/create).
 
-## Verification
+## Phase 3: payment and status rules
 
-Run `npm run build` for TypeScript checking and compilation. Start both applications using their READMEs, then:
+Currency is USD; all database amounts are integer cents. The server owns quantity, unit price, amount and identity. Only the booking owner in attendee role can start checkout. Checkout totals must be at least 50 cents and at most 99,999,999 cents. Zero-price events can still be browsed/reserved but are not payable in this phase.
 
-1. Register with email/password; verify attendee dashboard. Inspect browser storage: session cookie must be HttpOnly; no JWT in localStorage or browser JSON responses.
-2. Log out; open `/attendee/dashboard` directly and reload. Expect login with `next=/attendee/dashboard`. Log in and verify return.
-3. Try a wrong password, duplicate email, and invalid email; expect errors without a dashboard.
-4. Sign in with Google using a configured test account; verify login completion and attendee role.
-5. Visit `/organizer/dashboard` as attendee; expect denial and no organizer content. Change role in MongoDB, reload, and verify access changes immediately. Repeat for admin using the bootstrap script.
-6. Set blocked true while logged in; private APIs must return 403. Unblock and retry.
-7. `curl http://localhost:4000/api/private/me` must return 401. With an authenticated test session cookie, obtain a test JWT directly from backend `/api/auth/token`; send both cookie and Bearer token to a private endpoint. Valid credentials should pass; missing JWT, malformed JWT, expired JWT, or a token with a different issuer/audience must fail. Use established JWT libraries and separate test configuration for issuer/audience cases.
-8. Log out, then retry the previous JWT and cookie; expect 401 even before JWT expiry.
-9. Try `/login?next=https://example.com` and another role's dashboard as next; login must go only to the current role's dashboard.
+An ordinary pending booking holds seats for 15 minutes. Starting checkout requires an event at least 36 minutes away and extends the hold once: Stripe expires after 31 minutes, MongoDB after 33 minutes. Stripe requires at least 30 minutes at creation. The extra minute permits immediate creation retries; if the fixed session deadline is now less than 30 minutes away and the session ID was never saved, recovery stops for operator review instead of risking a second session. There is deliberately one checkout attempt per booking. After an ended attempt, create a new booking, after the previous hold is released.
 
-No external database or Google credentials are included. End-to-end authentication needs those services and manual verification. Production requires HTTPS, a same-site frontend/backend domain strategy (or reverse proxy), and deployment-specific cookie settings. This development setup uses localhost on both ports; do not mix localhost and 127.0.0.1 in browser URLs. Email verification, password reset, event CRUD, payments and admin UI are outside Phase 1.
+Starting checkout sets paymentStatus=checkout and permanently sets checkoutStarted. Quantity edits/cancellation are then blocked; permanent deletion is forbidden for every booking that ever started checkout. Returning through Stripe's Cancel link does not cancel or release the reservation; the same session can be resumed until expiry. A card decline is recorded, and Stripe allows another attempt in that same session. Delayed methods are not enabled: Checkout uses the current SDK's allowed_payment_method_types=['card'] filter. Enable card payments in your Stripe test account.
 
-Official integration references reviewed before implementation: [Express](https://better-auth.com/docs/integrations/express), [MongoDB](https://better-auth.com/docs/adapters/mongo), [Google](https://better-auth.com/docs/authentication/google), [JWT](https://better-auth.com/docs/plugins/jwt). Use the lockfile to reproduce the installed versions.
+Payment states: creating -> open -> paid, or expired. A late paid session goes to refund_required -> refund_pending -> refunded. Uncertain or terminal failures go to manual_review with needsAttention=true. Booking states: pending -> confirmed only after server verification, pending -> cancelled before checkout, pending -> expired on deadline, and confirmed -> completed by the owning organizer after the event starts. Completion keeps paid status and seats counted. Pending checkout records cannot be edited even after a browser redirect. Paid/confirmed/completed/refunded history cannot be deleted through attendee APIs.
 
+The raw-body POST /webhooks/stripe route is registered before JSON parsing. Stripe's SDK verifies the signature. Relevant Checkout notifications trigger a fresh server-side retrieval of the Session and expanded PaymentIntent; session IDs, metadata, booking ID, amount, USD currency, test mode and successful payment are checked. A browser success URL only displays database state. A periodic recovery poll uses the same server-side verification when webhook delivery was interrupted; it does not trust the browser.
 
-## Phase 2
+MongoDB transactions commit booking, payment and receipt changes together. A unique payment bookingId permits one attempt; unique event receipts and state checks make duplicate/concurrent deliveries safe. Confirmation never increments reservedSeats again. Expiration and confirmation write the same booking, so transaction retries resolve races. No Stripe calls occur inside retriable transaction callbacks.
 
-MongoDB must be a replica set: Atlas is suitable. For local development start MongoDB with `mongod --replSet rs0 --dbpath <existing-data-directory>`, run `mongosh --eval "rs.initiate()"` once, and use `mongodb://127.0.0.1:27017/eventee?replicaSet=rs0`. Standalone MongoDB cannot provide the required multi-document booking guarantees; there is no unsafe fallback. No new environment variables or packages.
+Session creation and refunds use stable per-payment Stripe idempotency keys and saved parameters. Startup and a 30-second worker recover up to 50 oldest checked active records per pass. If payment arrives after seats expire or the event is unavailable, it is never confirmed: record the successful payment, release any remaining hold transactionally, and request a full refund. Transient refund errors remain refund_required and retry automatically; pending refunds are polled. Admins can also Retry/check refund. Failed/canceled refunds or uncertainty beyond 23 hours require manual review: Stripe may discard idempotency keys after 24 hours, so the application never blindly repeats an uncertain old refund. Inspect the saved session/intent/refund identifiers in the admin page and Stripe test Dashboard before a manual refund. Do not reset state, delete payment records or invent another key. Manual Stripe refunds outside this workflow are not synchronized automatically; operators must reconcile them before relying on booking status.
 
-Browse /events, search by title, filter by exact category, select date/price order, and paginate (10 per page). Organizer workspace: /organizer/events. Attendee history: /attendee/bookings. Details pages allow booking and quantity changes. Monetary amounts are integer USD cents; the form converts decimal text to cents, and the server accepts only bounded safe integers. Bookings keep their original unit price when event prices change.
+## Dashboards and permissions
 
-Every private route verifies JWT, its exact session ID and live session, current role and blocked status. Event mutations filter by organizer ID. Booking access filters by attendee ID. Registration still cannot set privileges. Redirects additionally allow attendee /events/<24-character-hex-id> pages; other URLs fall back to the role dashboard. Session binding is implemented and typechecked, but multi-session logout has not been integration-tested.
+Attendee dashboard shows own history and status counts. Organizer dashboard links to own events, lists bookings for own events, and allows completion only for own paid bookings after event start. Admin dashboard lists users and payments, counts records needing attention, and changes roles/blocks. All private APIs retain JWT signature/expiry/issuer/audience, exact live-session-ID checks and current database role/block checks. Public registration cannot grant privileges.
 
-A booking atomically increments the event's reservedSeats and creates a pending record in one transaction. Pending holds last 15 minutes or until the event begins, whichever is sooner. Quantity changes adjust only the difference and do not extend the deadline. Cancellation (DELETE) changes an unexpired pending booking to cancelled and releases seats, retaining history. Expiry changes pending to expired and releases seats in a transaction. Confirmed records are immutable through these APIs and count toward reservedSeats. There is no permanent booking deletion. Phase 2 never confirms bookings or collects payment.
+Admins cannot demote or block themselves. Updates also transactionally write the actor's active admin profile; two admins cannot concurrently demote each other and remove all active admins. This protects application actions, not manual database edits. First admin: register, then run npm run admin -- registered-email from the server folder. Keep database access private.
 
-A 30-second worker and public/booking reads clean expired records in batches of 200, using persisted deadlines. Startup also triggers cleanup. Delayed cleanup can temporarily understate availability but cannot oversell. Multiple workers safely compete using conditional status updates and transactions. Competing requests for the last seat write the same event document; MongoDB retries write conflicts, and the losing request gets a capacity conflict once no seat remains. Capacity updates use an atomic reservedSeats <= proposed capacity filter. Soft event deletion requires zero reserved seats and retains historical references. Concurrent deletion/capacity changes and booking writes serialize on the event document.
+## Payment test checklist
 
-For Phase 3, a verified, idempotent Stripe webhook must transactionally change an eligible pending booking to confirmed without incrementing reservedSeats again. Late payment after expiry needs an explicit refund/re-reservation policy; no webhook exists yet.
+1. Use only a disposable MongoDB replica set and Stripe test/sandbox account. Create an organizer, an event tomorrow with a USD 1 ticket, and an attendee booking. Open booking details, Pay with Stripe, and use test card 4242 4242 4242 4242, any future expiry and test CVC. Never use a real card. Forward webhooks locally. Expect confirmed/paid from the database; the return URL itself changes nothing.
+2. Replay the same checkout.session.completed notification in Stripe Dashboard/CLI, including concurrent deliveries. Expect one Payment, one confirmation and unchanged seat count. Restart the API between payment and delivery and check recovery.
+3. Send unsigned JSON to /webhooks/stripe: expect 400. Try someone else's booking checkout: denied. While checkout is open, try quantity/cancel/delete: denied. Cancel at Stripe and resume from booking details: same session.
+4. Use decline test card 4000 0000 0000 0002. Expect an error in Stripe and an unresolved open checkout (retry same session), then failed/expired booking after the deadline without double-release.
+5. For a late-payment test in a disposable fixture only, move the reservation deadline into the past, allow cleanup to release it, then finish the still-open test Checkout. Expect expired booking and one full refund workflow, never confirmation. Replay webhook and restart: no second refund. Simulate network loss after refund submission; replay within key window recovers the same refund. Inspect pending/failed/manual_review records in admin.
+6. Try admin APIs as attendee/organizer: 403. Try self-demotion/block as admin: 409. Block another user and verify their next protected request is denied. Try completing another organizer's booking: denied.
 
-Manual test (requires replica set): create an organizer with the Phase 1 database instructions, create a future one-seat event, then log in as two attendees in separate browser profiles. Submit one ticket simultaneously: exactly one booking should succeed, reservedSeats must be 1. Attempt quantity 2 and capacity reduction below 1: both fail. Try another organizer's edit/delete and another attendee's booking ID: neither may access it. Cancel the successful hold: count returns to 0. Reserve again, restart the API and wait 15 minutes: booking becomes expired and count returns to 0. Repeat simultaneous quantity increase/cancel/expiry operations and verify counts match active bookings. Confirm a test booking manually in MongoDB and verify update/cancel and event deletion fail. Check search + category + sort across pages, invalid IDs and inputs, blocked accounts, login return to event details, and logout across two sessions (token A with session B must fail). Google still requires test credentials. No database or credential-based end-to-end results are claimed.
+Automated checks: server npm run build then node --test dist/validation.test.js dist/payment-rules.test.js; client npm run typecheck, npm run build, and node --experimental-strip-types --test app/redirect.test.ts. Server node integration-test.mjs uses the disposable database and starts its own API on port 4199. Server node payment-integration-test.mjs uses real MongoDB transactions with a simulated Stripe transport; it is not an end-to-end Stripe test. These scripts delete only their tracked fixtures; normal expiry cleanup can process expired reservations elsewhere in the same test database. Never point them at production.
+
+No lint tool is configured. Real Stripe Checkout, forwarding, browser redirect and refunds need credentials and manual verification. There is no deployment, live mode, tax, discount, multi-currency, customer dispute handling or post-event refund UI. Boundless admin lists suit this small assessment; add pagination and monitoring before production.
 
 
-## Phase 2 review: cancellation and deletion (current rules)
+## Readiness updates
 
-This section replaces the earlier statement that DELETE means cancellation. POST /api/private/bookings/:id/cancel cancels only the owner's unexpired pending unpaid booking and releases its seats transactionally. PATCH updates quantity under the same eligibility rules. DELETE /api/private/bookings/:id permanently deletes only the owner's cancelled or expired booking whose stored paymentStatus is explicitly unpaid. It never releases seats: cancellation/expiry must have done that already. Confirmed, paid and refunded records cannot be deleted. The details page offers cancellation and permanent deletion separately.
+Protected attendee/organizer layouts wait for role authorization before showing management content. Login preserves exact allowed booking-history/details and organizer-event destinations; arbitrary query strings, external links and malformed paths are rejected. Event forms reject past dates, and models enforce whole-number price/capacity/quantity bounds alongside route validation. Mongoose casts input types, so HTTP validation remains the authority for rejecting numeric strings. Atomic capacity updates retain their database predicates because ordinary update validators do not validate $inc.
 
-The paymentStatus field is a protective foundation, not payment integration. Existing pre-review records may lack it in MongoDB; permanent deletion safely refuses those records. Only after verifying a legacy booking has never had a payment should an operator explicitly mark its paymentStatus unpaid. Do not bulk-mark production records unpaid.
-
-Before Stripe: use a verified webhook and unique payment/provider event IDs for idempotency. Serialize confirmation and expiration in transactions against the same booking/event. If a successful payment arrives after the reservation deadline or after seats have been released, do not confirm or silently reacquire seats: retain payment history and issue an idempotent refund (or a recorded refund-required state for retry/manual resolution). Record late payment even if the booking was deleted, using a separate durable payment/checkout record. Before creating any future checkout, mark the booking payment-in-progress and forbid permanent deletion until payment is definitively resolved. Never rely only on a browser success redirect. These payment records, states, refunds and webhooks are design requirements for Phase 3, not implemented functionality.
-
-Review checks: both builds and TypeScript checks passed; two backend validation tests and two redirect tests passed. Run server tests after building with node --test dist/validation.test.js. Run client redirect tests on Node 24 with node --experimental-strip-types --test app/redirect.test.ts. The redirect helper is tested, but a real login round trip is not. No lint is configured. No MongoDB URI or local MongoDB/Docker executable was available, so database and session integration tests remain unrun.
-
-
-## Google account linking
-
-Automatic merging of existing accounts is disabled. Better Auth requires a signed-in sensitive session for POST /api/auth/link-social, a verified provider email (no trusted-provider bypass), and the same email as the signed-in user. Existing email/password users should log in with their password, open their role dashboard, select Link Google, and complete Google consent using the same email. Log out and use Continue with Google afterward. No users or booking records are merged or deleted. Errors return to /login with a readable linking instruction.
-
-Manual tests: (1) With a Google email not already in the database, use Continue with Google and expect a new attendee. (2) For an existing password user, direct Google sign-in should show the linking instruction. Log in by password, link via dashboard, log out, and sign in with Google; expect the same user, role and bookings. (3) Choose a different Google email during linking: it must fail without changing existing accounts. (4) Try linking while logged out or with an old session: it must fail or require fresh login. (5) Reject Google consent and verify the error message. OAuth callback completion and Google identities were not tested automatically; both production builds passed.
+The workspace DEPLOYMENT-READINESS.md contains the concrete same-origin gateway/hosting plan, environment settings, worker monitoring requirements, payment-session reconciliation command and external-refund limitations. Keep a copy of that runbook with the server when splitting repositories later. Root and application lockfiles were left intact pending confirmation of the root tooling purpose.

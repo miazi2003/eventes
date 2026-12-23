@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { fromNodeHeaders } from 'better-auth/node';
-import { auth } from './auth.js';
+import { fromNodeHeaders } from "better-auth/node";
+import { auth } from "./auth.js";
 import mongoose from "mongoose";
 import { authenticate, requireRole } from "./middleware.js";
 import { Event, Booking } from "./models.js";
@@ -49,11 +49,17 @@ routes.get("/events/:id", async (req, res) => {
   res.json(event);
 });
 routes.use("/private", authenticate);
-routes.get('/private/connections', async (req, res) => {
-  const accounts = await auth.api.listUserAccounts({ headers: fromNodeHeaders(req.headers) });
+routes.get("/private/connections", async (req, res) => {
+  const accounts = await auth.api.listUserAccounts({
+    headers: fromNodeHeaders(req.headers),
+  });
   // Only expose connection status, not provider account details.
-  res.set('Cache-Control', 'no-store');
-  res.json({ googleConnected: accounts.some(account => account.providerId === 'google') });
+  res.set("Cache-Control", "no-store");
+  res.json({
+    googleConnected: accounts.some(
+      (account) => account.providerId === "google",
+    ),
+  });
 });
 routes.get("/private/events", requireRole("organizer"), async (_req, res) =>
   res.json(
@@ -159,12 +165,19 @@ routes.post("/private/bookings/:id/cancel", async (req, res) =>
   res.json(await changeBooking(String(req.params.id), res.locals.user.id)),
 );
 
-routes.delete('/private/bookings/:id', async (req, res) => {
+routes.delete("/private/bookings/:id", async (req, res) => {
   // Only terminal, unpaid records can be removed; active seats are never affected.
   const booking = await Booking.findOneAndDelete({
-    _id: req.params.id, attendeeId: res.locals.user.id,
-    status: { $in: ['cancelled', 'expired'] }, paymentStatus: 'unpaid'
+    _id: req.params.id,
+    attendeeId: res.locals.user.id,
+    status: { $in: ["cancelled", "expired"] },
+    paymentStatus: "unpaid",
+    checkoutStarted: { $ne: true },
   });
-  if (!booking) throw new HttpError(409, 'Only your cancelled or expired unpaid bookings can be permanently deleted');
-  res.json({ message: 'Booking permanently deleted' });
+  if (!booking)
+    throw new HttpError(
+      409,
+      "Only your cancelled or expired unpaid bookings can be permanently deleted",
+    );
+  res.json({ message: "Booking permanently deleted" });
 });

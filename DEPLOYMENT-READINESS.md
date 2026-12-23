@@ -41,6 +41,4 @@ External refunds are not automatically synchronized. Until automatic external-ev
 
 ## Lockfiles and secrets
 
-Keep `client/package-lock.json` and `server/package-lock.json`; both applications use them independently. The root package/lockfile contains `@better-auth/infra`, while no application source import was found. Its intended tool use is unknown, so it has **not** been deleted. Confirm its owner/purpose before removal; otherwise configure Next.js's workspace root explicitly for the final hosting setup.
-
-A pattern scan of 46 currently tracked files found no suspected embedded credentials, connection-string passwords or private keys. This is not a full Git-history secret audit. Never commit local environment files. Complete a dedicated history scan before making either repository public; rotate any discovered credentials before publishing.
+Keep each application's own lockfile and environment example. Keep local environment files and credentials out of Git. Review Git history for secrets before publishing and rotate any exposed credentials.

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Dialog } from "../components/ui/dialog";
+import { signOut } from "./current-user";
 
 export default function DashboardLayout({ role, title, children }: {
   role: string;
@@ -33,13 +34,7 @@ export default function DashboardLayout({ role, title, children }: {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/sign-out", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (!response.ok) throw new Error();
-      location.assign("/login");
+      await signOut();
     } catch {
       setError("Log out failed. Try again.");
       setBusy(false);

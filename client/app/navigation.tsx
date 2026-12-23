@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import LoadingSkeleton from "./loading-skeleton";
-import { useCurrentUser } from "./current-user";
+import { signOut, useCurrentUser } from "./current-user";
 export default function Navigation() {
   const path = usePathname();
   const user = useCurrentUser();
@@ -13,13 +13,7 @@ export default function Navigation() {
   const [open, setOpen] = useState(false);
   async function logout() {
     try {
-      const response = await fetch("/api/auth/sign-out", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      if (!response.ok) throw new Error();
-      location.assign("/login");
+      await signOut();
     } catch {
       setError("Logout failed. Try again.");
     }

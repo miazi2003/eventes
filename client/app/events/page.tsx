@@ -5,9 +5,12 @@ import { useEffect, useState } from "react";
 import EventCard from "../event-card";
 import { api, EventData } from "../event-types";
 import LoadingSkeleton from "../loading-skeleton";
+
+const defaultFilters: EventFilters = { search: "", category: "", sort: "date" };
+
 export default function Events() {
   const [events, setEvents] = useState<EventData[]>([]);
-  const [query, setQuery] = useState<string | null>(null);
+  const [filters, setFilters] = useState<EventFilters | null>(null);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
   const [message, setMessage] = useState("Loading events...");
@@ -21,20 +24,21 @@ export default function Events() {
       setCategories([...new Set<string>(data.events.map((event: EventData) => event.category))].sort());
     }).catch(() => {});
     // Only read the filters this page supports; pagination stays local.
-    setQuery(new URLSearchParams({
+    setFilters({
       search: params.get("search") || "",
       category: params.get("category") || "",
       sort: params.get("sort") || "date",
-    }).toString());
+    });
   }, []);
   useEffect(() => {
-    if (query === null) return;
+    if (!filters) return;
     let active = true;
     setMessage("Loading events...");
     setLoading(true);
     setFailed(false);
     setEvents([]);
-    api("/events?" + query + "&page=" + page)
+    const query = new URLSearchParams({ ...filters, page: String(page) });
+    api("/events?" + query)
       .then((data) => {
         if (!active) return;
         setEvents(data.events);
@@ -53,18 +57,11 @@ export default function Events() {
     return () => {
       active = false;
     };
-  }, [query, page]);
-  const params = new URLSearchParams(query || "");
-  const filters = {
-    search: params.get("search") || "",
-    category: params.get("category") || "",
-    sort: params.get("sort") || "date",
-  };
+  }, [filters, page]);
 
   function updateFilters(nextFilters: EventFilters) {
-    const nextQuery = new URLSearchParams(nextFilters);
-    if (nextQuery.toString() === query) return;
-    setQuery(nextQuery.toString());
+    if (filters && filters.search === nextFilters.search && filters.category === nextFilters.category && filters.sort === nextFilters.sort) return;
+    setFilters(nextFilters);
     setPage(1);
 
     const address = new URLSearchParams();
@@ -76,7 +73,7 @@ export default function Events() {
 
   return (
     <section className="events-page">
-      <EventToolbar filters={filters} categories={categories} onChange={updateFilters} />
+      <EventToolbar filters={filters ?? defaultFilters} categories={categories} onChange={updateFilters} />
       {!loading && <p role={failed ? "alert" : "status"}>{message}</p>}
       {loading && <LoadingSkeleton variant="cards" label="Loading events" />}
       {!loading && !failed && <p className="results-count">{total} {total === 1 ? "event" : "events"} found. </p>}

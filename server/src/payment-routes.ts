@@ -1,7 +1,7 @@
 import express, { Router } from "express";
 import mongoose from "mongoose";
 import Stripe from "stripe";
-import { authenticate, requireRole } from "./middleware.js";
+import { requireRole } from "./middleware.js";
 import { startCheckout, processCheckout, stripeClient } from "./payments.js";
 import { HttpError } from "./validation.js";
 import { Payment } from "./payment-model.js";
@@ -9,7 +9,6 @@ import { Payment } from "./payment-model.js";
 export const paymentRoutes = Router();
 paymentRoutes.post(
   "/private/bookings/:id/checkout",
-  authenticate,
   requireRole("attendee"),
   async (req, res) => {
     if (!mongoose.isObjectIdOrHexString(req.params.id))

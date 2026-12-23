@@ -236,7 +236,7 @@ main:has(> .home-page) {
 .workspace-top .account-menu { margin-left: auto; }
 .workspace-menu { display: none; }
 .workspace-section, .account-connections { margin-top: 24px; }
-.stats, .skeleton-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 12px; margin: 16px 0 24px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 12px; margin: 16px 0 24px; }
 .stats p { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; text-transform: capitalize; margin: 0; font-size: .85rem; }
 .stats strong { color: var(--accent); font-size: 1.65rem; }
 .account-connections { padding: 16px; border-top: 1px solid var(--border); }
@@ -406,9 +406,6 @@ main:has(> .home-page) {
   }
   .skeleton-panel {
     padding: 22px;
-  }
-  .skeleton-poster {
-    aspect-ratio: 16 / 9;
   }
 }
 @media (prefers-reduced-motion: reduce) {

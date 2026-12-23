@@ -2,7 +2,7 @@ import { Router } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { auth } from "./auth.js";
 import mongoose from "mongoose";
-import { authenticate, requireRole } from "./middleware.js";
+import { requireRole } from "./middleware.js";
 import { Event, Booking } from "./models.js";
 import { HttpError, integer, eventInput } from "./validation.js";
 import {
@@ -48,7 +48,6 @@ routes.get("/events/:id", async (req, res) => {
   if (!event) throw new HttpError(404, "Event not found");
   res.json(event);
 });
-routes.use("/private", authenticate);
 routes.get("/private/connections", async (req, res) => {
   const accounts = await auth.api.listUserAccounts({
     headers: fromNodeHeaders(req.headers),

@@ -86,7 +86,7 @@ export async function startCheckout(bookingId: string, attendeeId: string) {
   return checkout.url;
 }
 
-export async function ensureCheckout(paymentId: string) {
+async function ensureCheckout(paymentId: string) {
   const payment = await Payment.findById(paymentId);
   if (!payment) throw new HttpError(404, "Payment not found");
   const stripe = stripeClient();
@@ -154,13 +154,12 @@ export async function processCheckout(
     expand: ["payment_intent"],
   });
   if (checkout.livemode) throw new HttpError(400, "Live mode is disabled");
-  const payment = await Payment.findOne({ sessionId });
+  let candidate = await Payment.findOne({ sessionId });
   // A webhook may beat the session-ID write after Stripe accepted creation.
-  const candidate =
-    payment ||
-    (mongoose.isObjectIdOrHexString(checkout.metadata?.paymentId)
-      ? await Payment.findById(checkout.metadata!.paymentId)
-      : null);
+  const metadataPaymentId = checkout.metadata?.paymentId;
+  if (!candidate && metadataPaymentId && mongoose.isObjectIdOrHexString(metadataPaymentId)) {
+    candidate = await Payment.findById(metadataPaymentId);
+  }
   if (!candidate) return;
   if (
     checkout.metadata?.bookingId !== String(candidate.bookingId) ||
@@ -187,13 +186,14 @@ export async function processCheckout(
       intent.metadata.paymentId !== String(candidate._id))
   )
     throw new HttpError(400, "Payment verification failed");
+  const paymentId = candidate._id;
   await mongoose.connection.transaction(async (session) => {
     if (
       receipt &&
       (await WebhookReceipt.exists({ eventId: receipt.id }).session(session))
     )
       return;
-    const current = await Payment.findById(candidate._id).session(session);
+    const current = await Payment.findById(paymentId).session(session);
     if (!current) throw new HttpError(404, "Payment not found");
     const booking = await Booking.findById(current.bookingId).session(session);
     current.sessionId = checkout.id;
@@ -263,7 +263,7 @@ export async function processCheckout(
         { session },
       );
   });
-  await retryRefund(String(candidate._id), stripe);
+  await retryRefund(String(paymentId), stripe);
 }
 
 export async function retryRefund(id: string, stripe = stripeClient()) {

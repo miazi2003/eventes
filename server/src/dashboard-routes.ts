@@ -1,6 +1,6 @@
 import { Router } from "express";
 import mongoose from "mongoose";
-import { authenticate, requireRole } from "./middleware.js";
+import { requireRole } from "./middleware.js";
 import { Profile } from "./auth.js";
 import { Event, Booking } from "./models.js";
 import { Payment } from "./payment-model.js";
@@ -8,7 +8,6 @@ import { HttpError } from "./validation.js";
 import { retryRefund } from "./payments.js";
 
 export const dashboardRoutes = Router();
-dashboardRoutes.use("/private", authenticate);
 dashboardRoutes.get("/private/overview", async (_req, res) => {
   const { id, role } = res.locals.user;
   if (role === "attendee") {

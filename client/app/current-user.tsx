@@ -35,3 +35,13 @@ export function CurrentUserProvider({ children }: { children: React.ReactNode })
 export function useCurrentUser() {
   return useContext(CurrentUserContext);
 }
+
+export async function signOut() {
+  const response = await fetch("/api/auth/sign-out", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (!response.ok) throw new Error("Log out failed. Try again.");
+  location.assign("/login");
+}

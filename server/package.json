@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test dist/validation.test.js dist/models.test.js dist/payment-rules.test.js",
     "start": "node dist/index.js",
     "admin": "tsx src/admin.ts",
     "reconcile-payment": "tsx src/reconcile-payment.ts"

@@ -13,6 +13,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             eventee<span>✳</span>
           </Link>
           <nav>
+            <Link href="/events">Events</Link>
             <Link href="/login">Log in</Link>
             <Link href="/register">Join Eventee ↗</Link>
           </nav>

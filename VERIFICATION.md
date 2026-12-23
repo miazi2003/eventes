@@ -1,5 +1,11 @@
 # Phase 1 verification
 
+Latest database integration evidence is recorded at the top of PHASE2-REVIEW.md. Earlier statements below that no database was available describe previous runs, not the latest run.
+
+## Phase 2 verification
+
+Client TypeScript and production build passed. Server TypeScript build and the two Node validation tests passed after correcting a test typing issue. No lint configuration exists. The transaction, capacity race, expiry/restart, ownership, session-binding and Google flows have not been run against a database or credentials. Exact manual scenarios are in both READMEs. Phase 2 adds no packages, payments, commits or pushes. Session-ID binding and event-page redirects are implemented; runtime verification remains pending.
+
 Node.js 24.24.0 and npm 11.21.3 installed/activated using existing nvm.
 
 Passed: server TypeScript build, client production build (including TypeScript), client standalone typecheck, HTTP 200 smoke checks for home/register/login and all three dashboard shells, and HTTP 404 for the browser JWT proxy endpoint. Both dependency installations reported zero vulnerabilities after upgrading Mongoose to the patched 9.x release.

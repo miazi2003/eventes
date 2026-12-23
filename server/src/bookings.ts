@@ -1,0 +1,104 @@
+import mongoose from "mongoose";
+import { Booking, Event } from "./models.js";
+import { HttpError } from "./validation.js";
+
+// The status change and seat release commit together; repeated cleanup is safe.
+export async function releaseExpiredBookings() {
+  const expired = await Booking.find({
+    status: "pending",
+    expiresAt: { $lte: new Date() },
+  })
+    .select("_id")
+    .limit(200);
+  for (const row of expired) {
+    await mongoose.connection.transaction(async (session) => {
+      const booking = await Booking.findOneAndUpdate(
+        { _id: row._id, status: "pending", expiresAt: { $lte: new Date() } },
+        { $set: { status: "expired" } },
+        { returnDocument: "after", session },
+      );
+      if (booking)
+        await Event.updateOne(
+          { _id: booking.eventId },
+          { $inc: { reservedSeats: -booking.quantity } },
+          { session },
+        );
+    });
+  }
+}
+
+export async function createBooking(
+  eventId: string,
+  attendeeId: string,
+  quantity: number,
+) {
+  return mongoose.connection.transaction(async (session) => {
+    // Competing transactions write the same event: only available capacity can win.
+    const event = await Event.findOneAndUpdate(
+      {
+        _id: eventId,
+        deleted: false,
+        date: { $gt: new Date() },
+        $expr: { $lte: [{ $add: ["$reservedSeats", quantity] }, "$capacity"] },
+      },
+      { $inc: { reservedSeats: quantity } },
+      { returnDocument: "after", session },
+    );
+    if (!event)
+      throw new HttpError(409, "Event unavailable or not enough seats");
+    const expiresAt = new Date(
+      Math.min(Date.now() + 15 * 60 * 1000, event.date.getTime()),
+    );
+    const [booking] = await Booking.create(
+      [
+        {
+          eventId,
+          attendeeId,
+          quantity,
+          unitPriceCents: event.priceCents,
+          expiresAt,
+        },
+      ],
+      { session },
+    );
+    return booking;
+  });
+}
+
+export async function changeBooking(
+  id: string,
+  attendeeId: string,
+  quantity?: number,
+) {
+  return mongoose.connection.transaction(async (session) => {
+    const booking = await Booking.findOne({ _id: id, attendeeId }).session(
+      session,
+    );
+    if (!booking) throw new HttpError(404, "Booking not found");
+    if (
+      booking.status !== "pending" || booking.paymentStatus !== "unpaid" ||
+      booking.expiresAt.getTime() <= Date.now()
+    )
+      throw new HttpError(409, "Only unexpired pending bookings can change");
+    const difference =
+      quantity === undefined ? -booking.quantity : quantity - booking.quantity;
+    const event = await Event.findOneAndUpdate(
+      {
+        _id: booking.eventId,
+        deleted: false,
+        date: { $gt: new Date() },
+        $expr: {
+          $lte: [{ $add: ["$reservedSeats", difference] }, "$capacity"],
+        },
+      },
+      { $inc: { reservedSeats: difference } },
+      { returnDocument: "after", session },
+    );
+    if (!event)
+      throw new HttpError(409, "Event unavailable or not enough seats");
+    if (quantity === undefined) booking.status = "cancelled";
+    else booking.quantity = quantity;
+    await booking.save({ session });
+    return booking;
+  });
+}

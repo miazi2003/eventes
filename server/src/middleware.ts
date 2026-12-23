@@ -23,7 +23,11 @@ export const authenticate: RequestHandler = async (req, res, next) => {
       headers: fromNodeHeaders(req.headers),
       query: { disableCookieCache: true },
     });
-    if (!session || session.user.id !== payload.sub) {
+    if (
+      !session ||
+      session.user.id !== payload.sub ||
+      session.session.id !== payload.sessionId
+    ) {
       res.status(401).json({ message: "Session expired" });
       return;
     }
@@ -31,7 +35,7 @@ export const authenticate: RequestHandler = async (req, res, next) => {
     const profile = await Profile.findOneAndUpdate(
       { userId: session.user.id },
       { $setOnInsert: { userId: session.user.id } },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: "after" },
     );
     if (profile.blocked) {
       res.status(403).json({ message: "Your account is blocked" });

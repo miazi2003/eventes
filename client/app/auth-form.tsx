@@ -1,10 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-export function getDashboardPath(value: string | null, role: string) {
-  // Only the current role dashboard is allowed; external URLs are never used.
-  const home = `/${role}/dashboard`;
-  return value === home ? value : home;
-}
+import { getDashboardPath } from "./redirect";
 export default function AuthForm({ register = false }: { register?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -13,10 +9,20 @@ export default function AuthForm({ register = false }: { register?: boolean }) {
     const user = await response.json();
     if (!response.ok) throw new Error(user.message);
     location.assign(
-      getDashboardPath(new URLSearchParams(location.search).get("next"), user.role),
+      getDashboardPath(
+        new URLSearchParams(location.search).get("next"),
+        user.role,
+      ),
     );
   }
   useEffect(() => {
+    const oauthError = new URLSearchParams(location.search).get('error');
+    if (oauthError) {
+      setError(oauthError === 'account_not_linked'
+        ? 'Google is not linked. Log in with your existing email and password, then choose Link Google in your dashboard.'
+        : 'Google sign-in or linking could not be completed. Log in with your existing method and try again.');
+      return;
+    }
     if (new URLSearchParams(location.search).has("complete")) {
       setBusy(true);
       completeLogin().catch((e) => {
@@ -61,6 +67,7 @@ export default function AuthForm({ register = false }: { register?: boolean }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           provider: "google",
+          errorCallbackURL: location.origin + '/login',
           callbackURL:
             location.origin +
             "/login?complete=1" +

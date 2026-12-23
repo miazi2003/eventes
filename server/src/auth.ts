@@ -12,13 +12,20 @@ for (const key of [
   if (!process.env[key])
     throw new Error(`Missing environment variable: ${key}`);
 }
+// Normalize configured origins, not incoming headers. Never trust arbitrary hosts.
+const clientOrigin = new URL(process.env.CLIENT_URL!.trim()).origin;
+const backendOrigin = new URL(process.env.BETTER_AUTH_URL!.trim()).origin;
 await mongoose.connect(process.env.MONGODB_URI!);
 export const auth = betterAuth({
-  baseURL: process.env.BETTER_AUTH_URL,
+  baseURL: backendOrigin,
   secret: process.env.BETTER_AUTH_SECRET,
   database: mongodbAdapter(mongoose.connection.db!),
-  trustedOrigins: [process.env.CLIENT_URL!],
+  trustedOrigins: [clientOrigin],
   emailAndPassword: { enabled: true },
+  // Linking requires a signed-in session and Google's verified identity.
+  // Never merge existing users simply because their email addresses match.
+  account: { accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: false, trustedProviders: [] } },
+  onAPIError: { errorURL: `${clientOrigin}/login` },
   socialProviders:
     process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
       ? {
@@ -35,6 +42,10 @@ export const auth = betterAuth({
         issuer: process.env.BETTER_AUTH_URL,
         audience: "eventee-api",
         expirationTime: "5m",
+        definePayload: ({ user, session }) => ({
+          sub: user.id,
+          sessionId: session.id,
+        }),
       },
     }),
   ],

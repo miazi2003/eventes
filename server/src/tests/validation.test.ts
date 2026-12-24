@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { integer, eventInput } from "./validation.js";
+import { integer, eventInput } from "../utils/validation.js";
 
 test("ticket quantities reject fractions, strings and unsafe values", () => {
   for (const value of [0, -1, 1.5, "2", NaN, Infinity, 101]) {

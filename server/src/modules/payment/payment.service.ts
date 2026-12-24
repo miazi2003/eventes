@@ -1,8 +1,9 @@
 import Stripe from "stripe";
 import mongoose from "mongoose";
-import { Booking, Event } from "./models.js";
-import { Payment, WebhookReceipt } from "./payment-model.js";
-import { HttpError } from "./validation.js";
+import { Booking } from "../booking/booking.model.js";
+import { Event } from "../event/event.model.js";
+import { Payment, WebhookReceipt } from "./payment.model.js";
+import { HttpError } from "../../utils/http-error.js";
 import { canConfirmPayment, withinRetryWindow } from "./payment-rules.js";
 
 export function stripeClient() {
@@ -376,4 +377,34 @@ export async function recoverPayments(bookingId?: string, stripe?: Stripe) {
       );
     }
   }));
+}
+
+export async function processStripeEvent(event: Stripe.Event) {
+  if (
+    [
+      "checkout.session.completed",
+      "checkout.session.expired",
+      "checkout.session.async_payment_succeeded",
+      "checkout.session.async_payment_failed",
+    ].includes(event.type)
+  ) {
+    await processCheckout(
+      (event.data.object as Stripe.Checkout.Session).id,
+      { id: event.id, type: event.type },
+    );
+  }
+  if (event.type === "payment_intent.payment_failed") {
+    const intent = event.data.object as Stripe.PaymentIntent;
+    if (mongoose.isObjectIdOrHexString(intent.metadata.paymentId)) {
+      const payment = await Payment.findById(intent.metadata.paymentId);
+      if (payment?.sessionId) {
+        // Re-fetch Stripe state; an old failed attempt must not undo later success.
+        await processCheckout(payment.sessionId);
+        await Payment.updateOne(
+          { _id: payment._id, state: "open" },
+          { $set: { lastPaymentFailed: true } },
+        );
+      }
+    }
+  }
 }

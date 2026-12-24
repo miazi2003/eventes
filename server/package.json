@@ -6,10 +6,10 @@
     "dev": "tsx watch src/local.ts",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test dist/validation.test.js dist/models.test.js dist/payment-rules.test.js",
+    "test": "npm run build && node --test dist/tests/validation.test.js dist/tests/models.test.js dist/tests/payment-rules.test.js",
     "start": "node dist/local.js",
-    "admin": "tsx src/admin.ts",
-    "reconcile-payment": "tsx src/reconcile-payment.ts"
+    "admin": "tsx src/scripts/admin.ts",
+    "reconcile-payment": "tsx src/scripts/reconcile-payment.ts"
   },
   "dependencies": {
     "better-auth": "latest",

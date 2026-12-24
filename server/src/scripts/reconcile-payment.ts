@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
-import { Payment } from './payment-model.js';
-import { processCheckout, stripeClient } from './payments.js';
+import { Payment } from '../modules/payment/payment.model.js';
+import { processCheckout, stripeClient } from '../modules/payment/payment.service.js';
 
 // Operator supplies an existing session from Stripe; never create a replacement.
 try {

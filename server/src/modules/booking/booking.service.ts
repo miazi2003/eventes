@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
-import { Booking, Event } from "./models.js";
-import { HttpError } from "./validation.js";
+import { Booking } from "./booking.model.js";
+import { Event } from "../event/event.model.js";
+import { HttpError } from "../../utils/http-error.js";
 
 // The status change and seat release commit together; repeated cleanup is safe.
 export async function releaseExpiredBookings(scope: { _id?: string; eventId?: string; attendeeId?: string } = {}) {
@@ -108,5 +109,32 @@ export async function changeBooking(
     else booking.quantity = quantity;
     await booking.save({ session });
     return booking;
+  });
+}
+
+export async function completePaidBooking(id: string, organizerId: string) {
+  await mongoose.connection.transaction(async (session) => {
+    const booking = await Booking.findOne({
+      _id: id,
+      status: "confirmed",
+      paymentStatus: "paid",
+    }).session(session);
+    if (!booking)
+      throw new HttpError(
+        409,
+        "Only paid confirmed bookings can be completed",
+      );
+    const event = await Event.findOne({
+      _id: booking.eventId,
+      organizerId: organizerId,
+      date: { $lte: new Date() },
+    }).session(session);
+    if (!event)
+      throw new HttpError(
+        403,
+        "You must own the event and it must have started",
+      );
+    booking.status = "completed";
+    await booking.save({ session });
   });
 }

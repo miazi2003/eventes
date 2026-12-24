@@ -16,6 +16,36 @@ Eventee's API lets attendees reserve limited event inventory and pay in Stripe s
 
 Built with Node.js, Express, TypeScript, MongoDB Atlas, Mongoose, Better Auth, jose, and Stripe. The Express app is exported for Vercel and has a separate local listener.
 
+## Backend structure
+
+```text
+server/
+  src/
+    index.ts                 Express app exported for Vercel
+    local.ts                 Local listener
+    config/                  MongoDB connection and Better Auth configuration
+    middlewares/             Authentication, authorization, ID validation, errors
+    routes/index.ts          API router composition and the admin prefix guard
+    modules/
+      user/                  Profiles, connected accounts, admin user management
+      event/                 Public event browsing and organizer event management
+      booking/               Reservations, expiry, cancellation, and completion
+      payment/               Checkout, webhooks, refunds, and scheduled recovery
+      dashboard/             Role access checks and dashboard summaries
+    scripts/                 Admin promotion and payment reconciliation commands
+    tests/                   Unit tests
+    utils/                   Shared validation and HTTP errors
+  integration-test.mjs       HTTP and MongoDB transaction checks
+  payment-integration-test.mjs  MongoDB checks with simulated Stripe responses
+  local-stripe-check.mjs     Optional smoke check using Stripe sandbox
+```
+
+Start in `src/index.ts` for application-wide middleware order, then follow `src/routes/index.ts` to the relevant module. Route files map URLs to middleware and controllers. Controllers parse input and send HTTP responses. Services hold business rules, coordinated database operations, and transactions. Model files hold Mongoose schemas and indexes.
+
+- **Authentication** flows from the browser cookie through the Next.js proxy to Better Auth. Find token issuance in `config/auth.ts`, live session and profile checks in `middlewares/authenticate.ts`, and exact-role checks in `middlewares/require-role.ts`. The app mounts Better Auth before JSON parsing and authenticates private requests before the API routers.
+- **Bookings** enter through `modules/booking/booking.route.ts`. The controller validates input and the booking service reserves or releases seats in the same transaction as the booking change. Organizer completion verifies the booking is paid, the event has started, and the organizer owns it.
+- **Payments** enter through `modules/payment/payment.route.ts`. The webhook route uses the raw body before the app's JSON parser. The controller checks the Stripe signature and passes the event to the payment service for verification, fulfillment, and refund handling. Booking detail and the protected cleanup endpoint both reuse the recovery function.
+
 ## Run locally
 
 Use Node.js 24, npm, and a transaction-capable MongoDB replica set or Atlas database. In this backend repository:

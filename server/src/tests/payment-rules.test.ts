@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import Stripe from "stripe";
-import { canConfirmPayment, withinRetryWindow } from "./payment-rules.js";
+import { canConfirmPayment, withinRetryWindow } from "../modules/payment/payment-rules.js";
 test("confirmation rejects expired, cancelled and already confirmed bookings", () => {
   const now = new Date();
   const future = new Date(now.getTime() + 60000);

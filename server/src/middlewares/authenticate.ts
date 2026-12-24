@@ -1,7 +1,8 @@
 import { type RequestHandler } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
-import { auth, authOrigin, Profile } from "./auth.js";
+import { auth, authOrigin } from "../config/auth.js";
+import { Profile } from "../modules/user/user.model.js";
 
 const verificationKeys = createRemoteJWKSet(
   new URL("/api/auth/jwks", authOrigin),
@@ -53,14 +54,3 @@ export const authenticate: RequestHandler = async (req, res, next) => {
     res.status(401).json({ message: "Authentication failed" });
   }
 };
-export const requireRole =
-  (role: string): RequestHandler =>
-  (_req, res, next) => {
-    if (res.locals.user.role !== role) {
-      res
-        .status(403)
-        .json({ message: "You do not have access to this dashboard" });
-      return;
-    }
-    next();
-  };

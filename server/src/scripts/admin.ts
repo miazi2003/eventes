@@ -1,4 +1,5 @@
-import { Profile } from "./auth.js";
+import "../config/auth.js";
+import { Profile } from "../modules/user/user.model.js";
 import mongoose from "mongoose";
 
 async function createAdmin() {

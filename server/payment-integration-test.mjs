@@ -2,10 +2,11 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import assert from 'node:assert/strict';
-import { Event, Booking } from './dist/models.js';
-import { Payment, WebhookReceipt } from './dist/payment-model.js';
-import { processCheckout, recoverPayments, startCheckout } from './dist/payments.js';
-import { changeBooking, releaseExpiredBookings } from './dist/bookings.js';
+import { Event } from './dist/modules/event/event.model.js';
+import { Booking } from './dist/modules/booking/booking.model.js';
+import { Payment, WebhookReceipt } from './dist/modules/payment/payment.model.js';
+import { processCheckout, recoverPayments, startCheckout } from './dist/modules/payment/payment.service.js';
+import { changeBooking, releaseExpiredBookings } from './dist/modules/booking/booking.service.js';
 const run = 'payment-review-' + Date.now();
 const eventIds = [], bookingIds = [], paymentIds = [];
 let refunds = new Map();

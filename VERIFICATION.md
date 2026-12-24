@@ -1,5 +1,17 @@
 ﻿# Verification
 
+## Two Vercel projects
+
+Both TypeScript checks, both production builds, and all 13 unit tests passed. The updated Express and simulated Stripe integration suites passed against a disposable Atlas database. Coverage includes JWT session binding with in-process key lookup, request-based expiration after restart, cron authorization, concurrent cleanup without double release, and concurrent booking refreshes sharing one payment check. Neither Vercel project was deployed. Hosted routing, scheduled execution, Google sign-in, and a real Stripe test delivery remain unverified in this pass.
+
+## Earlier deployment preparation
+
+Both apps passed clean lockfile installs, TypeScript checks, production builds, and all 13 unit tests from independent temporary copies without the parent repository or local environment files. The standalone frontend started with the Vercel Production environment shape and served Events. Both localhost integration suites passed from the standalone server against a disposable Atlas database, including role and ownership checks, session binding and logout, reservation concurrency and expiration, and payment replay and refunds with simulated Stripe responses.
+
+A local production-mode run against disposable Atlas data checked standalone port binding, OAuth authorization URL generation, callback forwarding, Secure/HttpOnly/host-only session cookies, public JWKS, private JWT requests, logout, wrong-origin rejection, and raw Stripe webhook signature verification through the rewrite. Google consent and token exchange, real Stripe payment delivery, and hosted ingress were outside that run.
+
+The secret scan checked 100 tracked paths and 188 distinct historical blobs across seven commits reachable from local refs and reflogs. It found zero non-example environment paths in history and no candidates from common credential patterns or exact matches to configured secrets. It did not scan remote-only history or untracked files.
+
 ## Cleanup checks
 
 Both production builds and both TypeScript checks passed. The client passed five tests for event role actions and redirect allowlists. The server passed eight tests for input validation, model constraints, payment rules, and webhook signature verification.
@@ -19,7 +31,7 @@ Chrome was unavailable during the cleanup. Browser interactions, Google OAuth, a
 
 ## Repeat the checks
 
-In each app, run `npm run typecheck`, `npm run build`, and `npm test`. To run integration scripts from `server`, build first and point `MONGODB_URI` at a dedicated disposable database on a replica set. The scripts remove their tracked fixtures, but the normal expiry worker can affect other records in the same database.
+In each app, run `npm run typecheck`, `npm run build`, and `npm test`. To run integration scripts from `server`, build first and point `MONGODB_URI` at a dedicated disposable database on a replica set. The scripts remove their tracked fixtures. Public listing and scheduled cleanup can process expired holds elsewhere in the same database.
 
 | Command | What it checks |
 | --- | --- |

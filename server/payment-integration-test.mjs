@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import assert from 'node:assert/strict';
 import { Event, Booking } from './dist/models.js';
 import { Payment, WebhookReceipt } from './dist/payment-model.js';
-import { processCheckout, startCheckout } from './dist/payments.js';
+import { processCheckout, recoverPayments, startCheckout } from './dist/payments.js';
 import { changeBooking, releaseExpiredBookings } from './dist/bookings.js';
 const run = 'payment-review-' + Date.now();
 const eventIds = [], bookingIds = [], paymentIds = [];
@@ -54,6 +54,22 @@ try {
   assert.equal((await Event.findById(late.event._id)).reservedSeats,0);
   assert.equal(refunds.size,1);
   console.log('PASS: late successful payment never confirms; one idempotent simulated refund');
+  const requested = await fixture();
+  const unrelated = await fixture();
+  let lookups = 0;
+  const pollingStripe = {
+    ...fakeStripe,
+    checkout: { sessions: { retrieve: async (id) => {
+      lookups++;
+      return sessions.get(id);
+    } } },
+  };
+  const refresh = () => recoverPayments(String(requested.booking._id), pollingStripe);
+  await Promise.all([refresh(), refresh()]);
+  assert.equal(lookups, 1);
+  assert.equal((await Booking.findById(requested.booking._id)).paymentStatus, 'paid');
+  assert.equal((await Booking.findById(unrelated.booking._id)).paymentStatus, 'checkout');
+  console.log('PASS: simultaneous booking refreshes claim one payment check and leave other bookings alone');
 } catch {console.log('FAIL: payment database integration (sensitive details suppressed)');process.exitCode=1;}
 finally {
   if(mongoose.connection.readyState===1){

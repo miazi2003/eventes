@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 import { authenticate, requireRole } from "./middleware.js";
-import { auth } from "./auth.js";
+import { auth, clientOrigin } from "./auth.js";
 import { routes } from "./routes.js";
 import { releaseExpiredBookings } from "./bookings.js";
 import { HttpError } from "./validation.js";
@@ -14,11 +14,26 @@ await Payment.init();
 await WebhookReceipt.init();
 const app = express();
 app.use(webhookRouter);
-app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
+app.use(cors({ origin: clientOrigin, credentials: true }));
+app.use("/api/auth/callback", (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
 // Better Auth must receive the request before express.json consumes its body.
 app.all("/api/auth/*splat", toNodeHandler(auth));
 app.use(express.json());
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
+app.get("/api/cron/cleanup", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.get("authorization") !== `Bearer ${secret}`) {
+    res.sendStatus(401);
+    return;
+  }
+  await releaseExpiredBookings();
+  await recoverPayments();
+  res.json({ ok: true });
+});
 // Authenticate private routes once, before their role and ownership checks.
 app.use("/api/private", authenticate);
 app.use("/api", paymentRoutes);
@@ -47,18 +62,4 @@ app.use(
           : "An unexpected server error occurred",
     }),
 );
-app.listen(Number(process.env.PORT || 4000), () =>
-  console.log("API listening on", process.env.PORT || 4000),
-);
-
-// Persistent deadlines make cleanup safe across restarts; the timer only triggers it.
-async function cleanup() {
-  try {
-    await releaseExpiredBookings();
-    await recoverPayments();
-  } catch {
-    console.error("Booking/payment cleanup failed; retrying on next interval");
-  }
-}
-void cleanup();
-setInterval(cleanup, 30000).unref();
+export default app;

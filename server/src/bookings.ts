@@ -3,13 +3,15 @@ import { Booking, Event } from "./models.js";
 import { HttpError } from "./validation.js";
 
 // The status change and seat release commit together; repeated cleanup is safe.
-export async function releaseExpiredBookings() {
+export async function releaseExpiredBookings(scope: { _id?: string; eventId?: string; attendeeId?: string } = {}) {
   const expired = await Booking.find({
+    ...scope,
     status: "pending",
     expiresAt: { $lte: new Date() },
   })
+    .sort({ expiresAt: 1 })
     .select("_id")
-    .limit(200);
+    .limit(50);
   for (const row of expired) {
     await mongoose.connection.transaction(async (session) => {
       const booking = await Booking.findOneAndUpdate(
@@ -70,6 +72,11 @@ export async function changeBooking(
   attendeeId: string,
   quantity?: number,
 ) {
+  if (quantity !== undefined) {
+    const booking = await Booking.findOne({ _id: id, attendeeId }).select("eventId");
+    if (!booking) throw new HttpError(404, "Booking not found");
+    await releaseExpiredBookings({ eventId: String(booking.eventId) });
+  }
   return mongoose.connection.transaction(async (session) => {
     const booking = await Booking.findOne({ _id: id, attendeeId }).session(
       session,

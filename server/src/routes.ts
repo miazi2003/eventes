@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { requireRole } from "./middleware.js";
 import { Event, Booking } from "./models.js";
 import { HttpError, integer, eventInput } from "./validation.js";
+import { recoverPayments } from "./payments.js";
 import {
   createBooking,
   changeBooking,
@@ -43,7 +44,7 @@ routes.get("/events", async (req, res) => {
   res.json({ events, total, page: Number(page), pages: Math.ceil(total / 10) });
 });
 routes.get("/events/:id", async (req, res) => {
-  await releaseExpiredBookings();
+  await releaseExpiredBookings({ eventId: String(req.params.id) });
   const event = await Event.findOne({ _id: req.params.id, deleted: false });
   if (!event) throw new HttpError(404, "Event not found");
   res.json(event);
@@ -79,6 +80,7 @@ routes.put(
   requireRole("organizer"),
   async (req, res) => {
     const input = eventInput(req.body);
+    await releaseExpiredBookings({ eventId: String(req.params.id) });
     const event = await Event.findOneAndUpdate(
       {
         _id: req.params.id,
@@ -102,6 +104,7 @@ routes.delete(
   requireRole("organizer"),
   async (req, res) => {
     // Soft deletion retains event information referenced by historical bookings.
+    await releaseExpiredBookings({ eventId: String(req.params.id) });
     const event = await Event.findOneAndUpdate(
       {
         _id: req.params.id,
@@ -121,7 +124,7 @@ routes.delete(
 );
 routes.use("/private/bookings", requireRole("attendee"));
 routes.get("/private/bookings", async (_req, res) => {
-  await releaseExpiredBookings();
+  await releaseExpiredBookings({ attendeeId: res.locals.user.id });
   res.json(
     await Booking.find({ attendeeId: res.locals.user.id })
       .populate("eventId")
@@ -131,7 +134,7 @@ routes.get("/private/bookings", async (_req, res) => {
 routes.post("/private/bookings", async (req, res) => {
   if (!mongoose.isObjectIdOrHexString(req.body?.eventId))
     throw new HttpError(400, "Invalid event ID");
-  await releaseExpiredBookings();
+  await releaseExpiredBookings({ eventId: req.body.eventId });
   res
     .status(201)
     .json(
@@ -143,11 +146,14 @@ routes.post("/private/bookings", async (req, res) => {
     );
 });
 routes.get("/private/bookings/:id", async (req, res) => {
-  await releaseExpiredBookings();
-  const booking = await Booking.findOne({
-    _id: req.params.id,
+  const ownedBooking = {
+    _id: String(req.params.id),
     attendeeId: res.locals.user.id,
-  }).populate("eventId");
+  };
+  if (!(await Booking.exists(ownedBooking))) throw new HttpError(404, "Booking not found");
+  await recoverPayments(ownedBooking._id);
+  await releaseExpiredBookings(ownedBooking);
+  const booking = await Booking.findOne(ownedBooking).populate("eventId");
   if (!booking) throw new HttpError(404, "Booking not found");
   res.json(booking);
 });

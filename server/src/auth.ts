@@ -13,12 +13,23 @@ for (const key of [
     throw new Error(`Missing environment variable: ${key}`);
 }
 // Normalize configured origins, not incoming headers. Never trust arbitrary hosts.
-const clientOrigin = new URL(process.env.CLIENT_URL!.trim()).origin;
-const backendOrigin = new URL(process.env.BETTER_AUTH_URL!.trim()).origin;
-await mongoose.connect(process.env.MONGODB_URI!);
+export const clientOrigin = new URL(process.env.CLIENT_URL!.trim()).origin;
+export const authOrigin = new URL(process.env.BETTER_AUTH_URL!.trim()).origin;
+
+if (process.env.NODE_ENV === "production" && (!authOrigin.startsWith("https://") || authOrigin !== clientOrigin)) {
+  throw new Error("In production, BETTER_AUTH_URL and CLIENT_URL must use the same public HTTPS origin.");
+}
+
+// Module initialization is shared by requests on a warm Vercel instance.
+await mongoose.connect(process.env.MONGODB_URI!, {
+  maxPoolSize: 5,
+  maxIdleTimeMS: 60_000,
+  serverSelectionTimeoutMS: 10_000,
+});
 export const auth = betterAuth({
-  baseURL: backendOrigin,
+  baseURL: authOrigin,
   secret: process.env.BETTER_AUTH_SECRET,
+  advanced: { useSecureCookies: authOrigin.startsWith("https://") },
   database: mongodbAdapter(mongoose.connection.db!),
   trustedOrigins: [clientOrigin],
   emailAndPassword: { enabled: true },
@@ -46,7 +57,7 @@ export const auth = betterAuth({
     jwt({
       disableSettingJwtHeader: true,
       jwt: {
-        issuer: process.env.BETTER_AUTH_URL,
+        issuer: authOrigin,
         audience: "eventee-api",
         expirationTime: "5m",
         definePayload: ({ user, session }) => ({

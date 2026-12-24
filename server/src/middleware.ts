@@ -1,10 +1,12 @@
 import { type RequestHandler } from "express";
 import { fromNodeHeaders } from "better-auth/node";
-import { createRemoteJWKSet, jwtVerify } from "jose";
-import { auth, Profile } from "./auth.js";
+import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
+import { auth, authOrigin, Profile } from "./auth.js";
 
 const verificationKeys = createRemoteJWKSet(
-  new URL("/api/auth/jwks", process.env.BETTER_AUTH_URL),
+  new URL("/api/auth/jwks", authOrigin),
+  // Let jose cache and refresh the keys without invoking another function.
+  { [customFetch]: () => auth.api.getJwks({ asResponse: true }) },
 );
 export const authenticate: RequestHandler = async (req, res, next) => {
   try {
@@ -14,7 +16,7 @@ export const authenticate: RequestHandler = async (req, res, next) => {
       return;
     }
     const { payload } = await jwtVerify(token, verificationKeys, {
-      issuer: process.env.BETTER_AUTH_URL,
+      issuer: authOrigin,
       audience: "eventee-api",
       requiredClaims: ["exp", "sub"],
     });

@@ -7,3 +7,5 @@ See the [project README](../README.md) for setup, environment variables, roles, 
 The Events toolbar uses the same paginated API for all applied filters. Category suggestions use the first API page, and exact categories can also be entered directly. The homepage selects future events from the API. Organizer image links load directly in the browser, with an illustrative local photo as the fallback. See the [photo credits](public/images/README.md) and the [Google Sans license](app/fonts/google-sans-OFL.txt).
 
 Checks from this folder are `npm run typecheck`, `npm run build`, and `npm test`.
+
+For the Vercel origin and API rewrite settings, see [Deployment setup](../DEPLOYMENT-SETUP.md).

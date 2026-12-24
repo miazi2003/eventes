@@ -19,7 +19,7 @@ try {
   const stripe = stripeClient();
   await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
   await Payment.init(); await WebhookReceipt.init();
-  child = spawn(process.execPath, ['dist/index.js'], { env: { ...process.env, PORT: '4198', BETTER_AUTH_URL: base }, stdio: 'ignore' });
+  child = spawn(process.execPath, ['dist/local.js'], { env: { ...process.env, PORT: '4198', BETTER_AUTH_URL: base }, stdio: 'ignore' });
   let ready = false;
   for (let i = 0; i < 100; i++) {
     try { if ((await fetch(base + '/health')).ok) { ready = true; break; } } catch {}

@@ -16,7 +16,10 @@ async function proxy(req: NextRequest) {
     !path.startsWith("/api/events")
   )
     return new Response(null, { status: 404 });
-  if (req.method !== "GET" && req.headers.get("origin") !== req.nextUrl.origin)
+  const appOrigin = process.env.APP_ORIGIN
+    ? new URL(process.env.APP_ORIGIN).origin
+    : req.nextUrl.origin;
+  if (req.method !== "GET" && req.headers.get("origin") !== appOrigin)
     return new Response(null, { status: 403 });
   const headers = new Headers({
     cookie: req.headers.get("cookie") || "",
@@ -24,8 +27,8 @@ async function proxy(req: NextRequest) {
   });
   const origin = req.headers.get("origin");
   if (origin) headers.set("origin", origin);
-  const base = process.env.API_URL;
-  if (!base) {
+  const apiUrl = process.env.API_URL;
+  if (!apiUrl) {
     return NextResponse.json(
       {
         message:
@@ -35,6 +38,7 @@ async function proxy(req: NextRequest) {
     );
   }
   try {
+    const base = new URL(apiUrl).origin;
     if (path.startsWith("/api/private/")) {
       const result = await fetch(base + "/api/auth/token", {
         headers,

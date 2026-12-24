@@ -49,9 +49,9 @@ To link Google to an existing password account, sign in with the password, open 
 1. Reserving tickets updates seat inventory and creates the booking in one MongoDB transaction. Concurrent attempts for the last seat compete on the same event document, so a booking cannot commit past capacity.
 2. An ordinary reservation holds seats for up to 15 minutes. Starting Stripe Checkout creates one durable payment attempt and extends the hold. See the [server guide](server/README.md) for deadlines, cancellation and retry rules.
 3. The webhook verifies the signature, then the server retrieves and validates Stripe's Checkout Session and payment details. A transaction updates the booking, payment, and webhook receipt. The return URL only takes the attendee to the booking status page.
-4. Expiry releases seats. The recovery worker reconciles missed deliveries and handles late payments and refunds using the persisted attempt and stable Stripe idempotency keys.
+4. Booking and event requests release expired holds. Verified webhooks, booking status requests, and a protected daily cron reconcile persisted attempts using stable Stripe idempotency keys.
 
-Enable card payments in a Stripe test account. Run the listener from the [server guide](server/README.md), put its signing secret in `server/.env`, and restart Express. Deployment, worker monitoring, and manual reconciliation are covered in the [operator runbook](DEPLOYMENT-READINESS.md).
+Enable card payments in a Stripe test account. Run the listener from the [server guide](server/README.md), put its signing secret in `server/.env`, and restart Express. See [Deployment setup](DEPLOYMENT-SETUP.md) for both Vercel projects, Atlas, and repository splitting. See the [operator runbook](DEPLOYMENT-READINESS.md) for payment recovery.
 
 ## Files to study before the interview
 

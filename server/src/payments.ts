@@ -86,10 +86,9 @@ export async function startCheckout(bookingId: string, attendeeId: string) {
   return checkout.url;
 }
 
-async function ensureCheckout(paymentId: string) {
+async function ensureCheckout(paymentId: string, stripe = stripeClient()) {
   const payment = await Payment.findById(paymentId);
   if (!payment) throw new HttpError(404, "Payment not found");
-  const stripe = stripeClient();
   if (payment.sessionId)
     return stripe.checkout.sessions.retrieve(payment.sessionId);
   if (payment.state !== "creating")
@@ -283,7 +282,7 @@ export async function retryRefund(id: string, stripe = stripeClient()) {
   }
   if (!payment.refundId && !withinRetryWindow(payment.refundStartedAt)) {
     await Payment.updateOne(
-      { _id: id },
+      { _id: id, state: { $in: ["refund_required", "refund_pending"] }, refundId: null },
       { $set: { state: "manual_review", needsAttention: true } },
     );
     return;
@@ -334,37 +333,47 @@ export async function retryRefund(id: string, stripe = stripeClient()) {
   }
 }
 
-let recovering = false;
-export async function recoverPayments() {
-  if (!process.env.STRIPE_SECRET_KEY || recovering) return;
-  recovering = true;
-  try {
-    const payments = await Payment.find({
-      state: { $in: ["creating", "open", "refund_required", "refund_pending"] },
-    })
-      .sort("checkedAt")
-      .limit(50);
-    for (const payment of payments) {
-      try {
-        await Payment.updateOne(
-          { _id: payment._id },
-          { $set: { checkedAt: new Date() } },
-        );
-        if (["refund_required", "refund_pending"].includes(payment.state))
-          await retryRefund(String(payment._id));
-        else if (payment.sessionId) await processCheckout(payment.sessionId);
-        else {
-          const checkout = await ensureCheckout(String(payment._id));
-          await processCheckout(checkout.id);
-        }
-      } catch {
-        await Payment.updateOne(
-          { _id: payment._id },
-          { $set: { needsAttention: true } },
-        );
+const recoverableStates = ["creating", "open", "refund_required", "refund_pending"] as const;
+
+export async function recoverPayments(bookingId?: string, stripe?: Stripe) {
+  if (!stripe && !process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) return;
+
+  const now = new Date();
+  const filter = {
+    state: { $in: recoverableStates },
+    checkedAt: { $lte: new Date(now.getTime() - 30_000) },
+    ...(bookingId ? { bookingId } : {}),
+  };
+  const candidates = await Payment.find(filter)
+    .sort("checkedAt")
+    .select("_id")
+    .limit(bookingId ? 1 : 4);
+  if (!candidates.length) return;
+  const client = stripe ?? stripeClient();
+
+  await Promise.all(candidates.map(async ({ _id }) => {
+    // Claim a polling slot in MongoDB so simultaneous requests do not all hit Stripe.
+    const payment = await Payment.findOneAndUpdate(
+      { _id, ...filter },
+      { $set: { checkedAt: now } },
+      { returnDocument: "after" },
+    );
+    if (!payment) return;
+
+    try {
+      if (["refund_required", "refund_pending"].includes(payment.state)) {
+        await retryRefund(String(payment._id), client);
+      } else if (payment.sessionId) {
+        await processCheckout(payment.sessionId, undefined, client);
+      } else {
+        const checkout = await ensureCheckout(String(payment._id), client);
+        await processCheckout(checkout.id, undefined, client);
       }
+    } catch {
+      await Payment.updateOne(
+        { _id, state: { $in: recoverableStates } },
+        { $set: { needsAttention: true } },
+      );
     }
-  } finally {
-    recovering = false;
-  }
+  }));
 }

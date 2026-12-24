@@ -21,8 +21,8 @@ async function check(name, work) {
   }
 }
 async function start() {
-  child = spawn(process.execPath, ["dist/index.js"], {
-    env: process.env,
+  child = spawn(process.execPath, ["dist/local.js"], {
+    env: { ...process.env, CRON_SECRET: run },
     stdio: "ignore",
   });
   for (let i = 0; i < 100; i++) {
@@ -272,7 +272,7 @@ try {
     );
   });
   await check(
-    "Expiration survives actual API process restart; release is idempotent",
+    "A booking request reconciles expired holds after restart; scheduled cleanup is safe to repeat",
     async () => {
       await stop();
       await db
@@ -282,17 +282,30 @@ try {
           { $set: { expiresAt: new Date(Date.now() - 1000) } },
         );
       await start();
-      for (let i = 0; i < 50; i++) {
-        if (
-          (
-            await db
-              .collection("bookings")
-              .findOne({ _id: new mongoose.Types.ObjectId(booking._id) })
-          ).status === "expired"
-        )
-          break;
-        await new Promise((r) => setTimeout(r, 200));
+      assert.equal((await fetch(base + "/api/cron/cleanup")).status, 401);
+      assert.equal(
+        (await request("/api/private/bookings/" + booking._id, winner)).data.status,
+        "expired",
+      );
+      const idleHold = await request("/api/private/bookings", winner, "POST", {
+        eventId: one._id,
+        quantity: 1,
+      });
+      assert.equal(idleHold.status, 201);
+      await db.collection("bookings").updateOne(
+        { _id: new mongoose.Types.ObjectId(idleHold.data._id) },
+        { $set: { expiresAt: new Date(Date.now() - 1000) } },
+      );
+      const cleanup = () => fetch(base + "/api/cron/cleanup", {
+        headers: { authorization: "Bearer " + run },
+      });
+      for (const response of await Promise.all([cleanup(), cleanup()])) {
+        assert.equal(response.status, 200);
       }
+      assert.equal(
+        (await db.collection("bookings").findOne({ _id: new mongoose.Types.ObjectId(idleHold.data._id) })).status,
+        "expired",
+      );
       assert.equal(
         (
           await db

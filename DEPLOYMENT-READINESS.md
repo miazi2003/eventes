@@ -1,23 +1,10 @@
-# Production arrangement and operator runbook
+﻿# Eventee payment operations
 
-This is a plan, not a deployment. Stripe remains test-mode-only.
-
-## One public origin, two separately hosted applications
-
-Use an HTTPS ingress/reverse proxy at `https://tickets.example.com` (replace with your domain). Run Next.js and Express as separate services behind it, with Express always running. Route:
-
-- `/api/auth/callback/*`, `/api/auth/jwks`, and `/webhooks/stripe` directly to Express, preserving paths and raw webhook bytes.
-- All other browser traffic to Next.js. Its existing API proxy forwards to Express over a private service URL.
-
-This keeps Google's callback and frontend cookie on the **same public hostname**. It does not depend on unrelated domains sharing cookies. Keep the backend service private except through these routes. Do not redirect callbacks through a different domain. Default host-only HttpOnly cookies are appropriate; do not enable broad cross-subdomain cookies.
-
-Set server `BETTER_AUTH_URL` and `CLIENT_URL` to the HTTPS public origin, `NODE_ENV=production`, and client server-only `API_URL` to the private Express service origin. CORS and Better Auth trusted origins remain the one exact public origin; no wildcard. Register Google's callback at `https://tickets.example.com/api/auth/callback/google` and JavaScript origin at the public origin. Register the Stripe test webhook at `https://tickets.example.com/webhooks/stripe` with its own signing secret. Use a MongoDB replica set. The public JWKS route must be reachable from Express for JWT verification.
-
-At the trusted ingress, overwrite forwarded host/protocol headers rather than accepting arbitrary client-supplied values. Ensure Next.js sees the public HTTPS origin: its POST Origin check must match the browser Origin. Verify this in staging; do not disable the check to solve a mismatch. Verify host-only Secure/HttpOnly/SameSite cookies, login/reload/logout, exact session binding, OAuth state and callback, and invalid-origin rejection. Existing application code needs no cross-domain cookie setting for this arrangement. A different routing/domain arrangement requires a separate security review.
+For hosting settings, environment variables, and Git split instructions, see [Deployment setup](DEPLOYMENT-SETUP.md).
 
 ## Reliable background processing
 
-Use an always-on Express service with process restart supervision, not a sleeping/serverless instance relying on timers. Startup and the 30-second worker recover persisted booking/payment deadlines. Monitor health, uptime, worker failures, oldest unchecked payments, expired pending bookings, `needsAttention`, `manual_review`, and pending refunds. Alert an operator; API health alone does not establish worker health. During outages availability may be understated and payments may need refunds. Before production, exercise downtime/restart and capacity tests under the actual hosting model. Monitor webhook delivery failures in Stripe as well.
+Booking and event requests release expired holds when relevant. Verified Stripe webhooks and booking status requests drive payment reconciliation. The protected daily cron sweeps idle records in bounded batches. Monitor missed cron runs, webhook failures, old pending bookings, and records flagged needsAttention or manual_review. The daily timer cannot guarantee a refund retry within the idempotency window. Use booking status refresh, an admin refund check, or the reconciliation command when an attempt needs prompt attention.
 
 ## Uncertain session creation
 

@@ -20,6 +20,10 @@ export type BookingData = {
   status: string;
   expiresAt: string;
 };
+export function countLabel(count: number, noun: "ticket" | "seat") {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 export function price(cents: number) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",

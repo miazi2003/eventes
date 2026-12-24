@@ -36,6 +36,15 @@ type PaymentRow = {
   intentId?: string;
   refundId?: string;
 };
+
+function refundLabel(payment: PaymentRow) {
+  const status = payment.refundStatus?.trim();
+  if (status) return status.replaceAll("_", " ");
+  if (payment.state === "refund_required") return "Required";
+  if (payment.state === "refund_pending") return "Pending";
+  if (payment.state === "refunded") return "Refunded";
+  return "No refund recorded";
+}
 export default function DashboardData({ role }: { role: string }) {
   const [overview, setOverview] = useState<Overview>();
   const [users, setUsers] = useState<UserRow[]>([]);
@@ -115,12 +124,12 @@ export default function DashboardData({ role }: { role: string }) {
       {editing && <Dialog title={confirmBlock ? "Block this user?" : "Edit User"} variant={confirmBlock ? "alert" : "dialog"} busy={busy} onClose={() => setEditing(undefined)}>
         <form className="event-editor" onSubmit={changeUser}>
           {confirmBlock ? <p>{editing.email} will lose access to their account.</p> : <>
-            <p>{editing.name} ? {editing.email}</p>
+            <p>{editing.name} <br />{editing.email}</p>
             <label>Role<select value={userRole} onChange={(event) => setUserRole(event.target.value)} disabled={busy}><option>attendee</option><option>organizer</option><option>admin</option></select></label>
             <label className="checkbox-label"><Input type="checkbox" checked={blocked} onChange={(event) => setBlocked(event.target.checked)} disabled={busy} /> Block account</label>
           </>}
           {editError && <p role="alert">{editError}</p>}
-          <div className="dialog-actions"><Button type="button" variant="outline" disabled={busy} onClick={() => confirmBlock ? setConfirmBlock(false) : setEditing(undefined)}>{confirmBlock ? "Back" : "Cancel"}</Button><Button disabled={busy} variant={confirmBlock ? "destructive" : "default"}>{busy ? "Saving?" : confirmBlock ? "Block user" : "Save changes"}</Button></div>
+          <div className="dialog-actions"><Button type="button" variant="outline" disabled={busy} onClick={() => confirmBlock ? setConfirmBlock(false) : setEditing(undefined)}>{confirmBlock ? "Back" : "Cancel"}</Button><Button disabled={busy} variant={confirmBlock ? "destructive" : "default"}>{busy ? "Saving…" : confirmBlock ? "Block user" : "Save changes"}</Button></div>
         </form>
       </Dialog>}
       {overview && (
@@ -145,11 +154,18 @@ export default function DashboardData({ role }: { role: string }) {
               </h2>
               <BookingTable
                 bookings={role === "attendee" ? overview.bookings.slice(0, 5) : overview.bookings}
-                action={(booking) => role === "attendee"
-                  ? <Link href={"/attendee/bookings/" + booking._id}>View booking</Link>
-                  : booking.status === "confirmed"
-                    ? <Button variant="outline" disabled={busy} onClick={() => complete(booking._id)}>Mark completed</Button>
-                    : "?"}
+                action={(booking) => {
+                  if (role === "attendee") return <Link href={"/attendee/bookings/" + booking._id}>View booking</Link>;
+                  if (booking.status !== "confirmed" || booking.paymentStatus !== "paid") return "No action";
+                  if (!booking.eventId) return "Event unavailable";
+                  const started = new Date(booking.eventId.date).getTime() <= Date.now();
+                  return (
+                    <>
+                      <Button variant="outline" disabled={busy || !started} onClick={() => complete(booking._id)}>Mark completed</Button>
+                      {!started && <small>Available after the event starts</small>}
+                    </>
+                  );
+                }}
               />
               {role === "attendee" && <Link className="text-link" href="/attendee/bookings">View booking history</Link>}
             </>
@@ -179,9 +195,9 @@ export default function DashboardData({ role }: { role: string }) {
                     <td data-label="Event"><strong>{payment.bookingId?.eventId?.title || "Booking unavailable"}</strong></td>
                     <td data-label="Amount">{price(payment.amountCents)}</td>
                     <td data-label="Payment"><Badge data-status={payment.state}>{payment.state.replaceAll("_", " ")}</Badge>{payment.needsAttention && <small>Needs attention</small>}</td>
-                    <td data-label="Refund">{payment.refundStatus?.replaceAll("_", " ") || "?"}</td>
+                    <td data-label="Refund">{refundLabel(payment)}</td>
                     <td data-label="Details">
-                      <details><summary>References</summary><small>Session: {payment.sessionId || "?"}<br />Payment: {payment.intentId || "?"}<br />Refund: {payment.refundId || "?"}</small></details>
+                      <details><summary>References</summary><small>Session: {payment.sessionId || "Not recorded"}<br />Payment: {payment.intentId || "Not recorded"}<br />Refund: {payment.refundId || "Not recorded"}</small></details>
                       {["refund_required", "refund_pending"].includes(payment.state) && <Button variant="outline" disabled={busy} onClick={() => retryRefund(payment._id)}>Check refund</Button>}
                     </td>
                   </tr>)}</tbody>

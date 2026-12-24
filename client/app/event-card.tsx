@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { EventData, price } from "./event-types";
+import { countLabel, EventData, price } from "./event-types";
 import EventImage from "./event-image";
 import { Card, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
@@ -27,7 +27,7 @@ export default function EventCard({ event }: { event: EventData }) {
             })}</time>
             <span>{event.location}</span>
           </p>
-          <p className="seat-count">{seats ? seats + " seats available" : "Sold out"}</p>
+          <p className="seat-count">{seats ? countLabel(seats, "seat") + " available" : "Sold out"}</p>
           <div className="card-bottom">
             <div><small>Per ticket</small><strong>{price(event.priceCents)}</strong></div>
             <span className="card-action">View event <span aria-hidden="true">↗</span></span>

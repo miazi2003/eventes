@@ -4,7 +4,7 @@ import { Input } from "../../../../components/ui/input";
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge } from "../../../../components/ui/badge";
-import { api, BookingData, price } from "../../../event-types";
+import { api, BookingData, countLabel, price } from "../../../event-types";
 import { ConfirmDialog } from "../../../../components/ui/dialog";
 import LoadingSkeleton from "../../../loading-skeleton";
 export default function BookingDetails({
@@ -91,7 +91,7 @@ export default function BookingDetails({
         <div className="booking-summary">
           <h2>{booking.eventId?.title || "Event unavailable"}</h2>
           <p>
-            {booking.quantity} tickets ·{" "}
+            {countLabel(booking.quantity, "ticket")} ·{" "}
             {price(booking.quantity * booking.unitPriceCents)}
           </p>
           {booking.eventId && <p>{new Date(booking.eventId.date).toLocaleString()}<br />{booking.eventId.location}</p>}

@@ -5,7 +5,7 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import EventImage from "../../event-image";
 import LoadingSkeleton from "../../loading-skeleton";
-import { api, EventData, price } from "../../event-types";
+import { api, countLabel, EventData, price } from "../../event-types";
 import { Badge } from "../../../components/ui/badge";
 import { useCurrentUser } from "../../current-user";
 import { getEventAction } from "../../event-access";
@@ -76,7 +76,7 @@ export default function EventDetails({
             <dl className="event-facts">
               <div><dt>When</dt><dd>{new Date(event.date).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}</dd></div>
               <div><dt>Where</dt><dd>{event.location}</dd></div>
-              <div><dt>Availability</dt><dd>{seats} seats available</dd></div>
+              <div><dt>Availability</dt><dd>{countLabel(seats, "seat")} available</dd></div>
               {action !== "book" && <div><dt>Price per ticket</dt><dd>{price(event.priceCents)}</dd></div>}
             </dl>
             <h2>About this event</h2>

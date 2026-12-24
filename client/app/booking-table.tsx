@@ -15,7 +15,7 @@ export default function BookingTable({ bookings, action }: {
           {bookings.map((booking) => (
             <tr key={booking._id}>
               <td data-label="Event"><strong>{booking.eventId?.title || "Event unavailable"}</strong></td>
-              <td data-label="Date">{booking.eventId ? new Date(booking.eventId.date).toLocaleDateString() : "—"}</td>
+              <td data-label="Date">{booking.eventId ? new Date(booking.eventId.date).toLocaleDateString() : "Unavailable"}</td>
               <td data-label="Tickets">{booking.quantity}</td>
               <td data-label="Total">{price(booking.quantity * booking.unitPriceCents)}</td>
               <td data-label="Booking"><Badge data-status={booking.status}>{booking.status}</Badge></td>
